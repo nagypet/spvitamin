@@ -91,6 +91,7 @@ public class SimpleFeignClientBuilder
         FeignHttpMessageConverters converters = new FeignHttpMessageConverters(
                 StaticObjectProvider.empty(),
                 StaticObjectProvider.of(decoderCustomizer));
+        converters.getConverters(); // eager init to avoid race condition in lazy initConvertersIfRequired()
         ObjectProvider<FeignHttpMessageConverters> feignHttpMessageConverters = StaticObjectProvider.of(converters);
 
         this.decoder = new OptionalDecoder(
@@ -130,8 +131,9 @@ public class SimpleFeignClientBuilder
             converterList.removeIf(c -> c instanceof JacksonJsonHttpMessageConverter);
             converterList.add(new JacksonJsonHttpMessageConverter(jsonMapper));
         };
-        ObjectProvider<FeignHttpMessageConverters> feignHttpMessageConverters = StaticObjectProvider.of(
-                new FeignHttpMessageConverters(StaticObjectProvider.empty(), StaticObjectProvider.of(encoderCustomizer)));
+        FeignHttpMessageConverters encoderConverters = new FeignHttpMessageConverters(StaticObjectProvider.empty(), StaticObjectProvider.of(encoderCustomizer));
+        encoderConverters.getConverters(); // eager init to avoid race condition in lazy initConvertersIfRequired()
+        ObjectProvider<FeignHttpMessageConverters> feignHttpMessageConverters = StaticObjectProvider.of(encoderConverters);
         this.encoder = new SpringFormEncoder(new SpringEncoder(feignHttpMessageConverters));
         return this;
     }

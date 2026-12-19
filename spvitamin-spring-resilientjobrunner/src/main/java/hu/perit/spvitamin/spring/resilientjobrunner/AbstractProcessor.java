@@ -17,7 +17,7 @@
 package hu.perit.spvitamin.spring.resilientjobrunner;
 
 import hu.perit.spvitamin.spring.resilientjobrunner.config.ResilientJobProperties;
-import hu.perit.spvitamin.spring.resilientjobrunner.db.entity.AbstractResilientJobEntity;
+import hu.perit.spvitamin.spring.resilientjobrunner.db.entity.ResilientJobEntity;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 
@@ -31,9 +31,9 @@ public abstract class AbstractProcessor
 
     // In some rare circumstances this method might be called multiple times for the same job, even if the job has been
     // processed successfully. The processor should be idempotent (use operationId as idempotency key).
-    public abstract void processJob(AbstractResilientJobEntity entity) throws Exception;
+    public abstract void processJob(ResilientJobEntity entity) throws Exception;
 
-    public abstract void onError(AbstractResilientJobEntity entity, Exception e);
+    public abstract void onError(ResilientJobEntity entity, Exception e);
 
 
     /**

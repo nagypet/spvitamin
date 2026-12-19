@@ -16,6 +16,7 @@
 
 package hu.perit.spvitamin.spring.security.auth.jwt;
 
+import hu.perit.spvitamin.spring.security.CredentialType;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.impl.DefaultClaims;
 import lombok.NoArgsConstructor;
@@ -49,6 +50,7 @@ public class TokenClaims extends DefaultClaims
     public static final String PREFERRED_USERNAME = "preferred_username";
     public static final String SID = "sid";
     public static final String ADD = "add";
+    public static final String CREDENTIAL_TYPE = "credential_type";
 
 
     public TokenClaims(Claims claims)
@@ -188,6 +190,33 @@ public class TokenClaims extends DefaultClaims
         if (additionalClaims != null && !additionalClaims.isEmpty())
         {
             this.put(ADD, additionalClaims);
+        }
+    }
+
+
+    public CredentialType getCredentialType()
+    {
+        String value = this.get(CREDENTIAL_TYPE, String.class);
+        if (value == null)
+        {
+            return null;
+        }
+        try
+        {
+            return CredentialType.valueOf(value);
+        }
+        catch (IllegalArgumentException e)
+        {
+            return null;
+        }
+    }
+
+
+    public void setCredentialType(CredentialType credentialType)
+    {
+        if (credentialType != null)
+        {
+            this.put(CREDENTIAL_TYPE, credentialType.name());
         }
     }
 }

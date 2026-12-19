@@ -17,7 +17,7 @@
 package hu.perit.spvitamin.spring.resilientjobrunner.db.repo;
 
 import hu.perit.spvitamin.spring.resilientjobrunner.ResilientJobStatus;
-import hu.perit.spvitamin.spring.resilientjobrunner.db.entity.AbstractResilientJobEntity;
+import hu.perit.spvitamin.spring.resilientjobrunner.db.entity.ResilientJobEntity;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.QueryHint;
 import org.springframework.data.domain.PageRequest;
@@ -32,11 +32,11 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
-public interface AbstractResilientJobRepo<T extends AbstractResilientJobEntity> extends JpaRepository<T, Long>
+public interface ResilientJobRepo extends JpaRepository<ResilientJobEntity, Long>
 {
     // The 'coalesce(e.processingLastStartedTimestamp, e.creationTimestamp)' is only necessary for the database migration
     @Modifying
-    @Query("update #{#entityName} e set e.status = :targetState, e.retryCount = e.retryCount + 1 where e.processorType = :processorType and e.status = :whereState and coalesce(e.processingLastStartedTimestamp, e.creationTimestamp) < :timestamp")
+    @Query("update ResilientJobEntity e set e.status = :targetState, e.retryCount = e.retryCount + 1 where e.processorType = :processorType and e.status = :whereState and coalesce(e.processingLastStartedTimestamp, e.creationTimestamp) < :timestamp")
     int resetStuckInProgressEntities(
             Long processorType,
             OffsetDateTime timestamp,
@@ -53,13 +53,13 @@ public interface AbstractResilientJobRepo<T extends AbstractResilientJobEntity> 
             @QueryHint(name = "org.hibernate.lock.timeout", value = "-2")
     })
     @Query("""
-            select e from #{#entityName} e
+            select e from ResilientJobEntity e
             where e.processorType = :processorType
             and e.id > :lastId
             and e.status = :status
             and (e.nextRetryTimestamp is null or e.nextRetryTimestamp <= :now)
             order by e.id""")
-    List<T> findReadyForProcessing(
+    List<ResilientJobEntity> findReadyForProcessing(
             Long processorType,
             long lastId,
             ResilientJobStatus status,
@@ -70,7 +70,7 @@ public interface AbstractResilientJobRepo<T extends AbstractResilientJobEntity> 
 
     @Modifying
     @Query("""
-            update #{#entityName} e set e.status = :status,
+            update ResilientJobEntity e set e.status = :status,
             e.processingFirstStartedTimestamp = case
                 when (e.retryCount = 0 or e.retryCount is null or e.processingFirstStartedTimestamp is null) then :processingStartedTimestamp
                 else e.processingFirstStartedTimestamp
@@ -85,7 +85,7 @@ public interface AbstractResilientJobRepo<T extends AbstractResilientJobEntity> 
 
 
     @Modifying
-    @Query("update #{#entityName} e set e.status = :status, e.nextRetryTimestamp = :nextRetryTimestamp, e.errorText = :errorText, e.retryCount = e.retryCount + 1 where e.id = :id")
+    @Query("update ResilientJobEntity e set e.status = :status, e.nextRetryTimestamp = :nextRetryTimestamp, e.errorText = :errorText, e.retryCount = e.retryCount + 1 where e.id = :id")
     void updateStatusAndError(
             Long id,
             ResilientJobStatus status,
@@ -94,13 +94,13 @@ public interface AbstractResilientJobRepo<T extends AbstractResilientJobEntity> 
     );
 
     @Modifying
-    @Query("update #{#entityName} e set e.status = :status where e.id in :ids and e.status = :criteria")
+    @Query("update ResilientJobEntity e set e.status = :status where e.id in :ids and e.status = :criteria")
     int updateStatusWhere(List<Long> ids, ResilientJobStatus status, ResilientJobStatus criteria);
 
 
-    Optional<T> findByStatusInAndProcessorTypeAndParameterHash(Set<ResilientJobStatus> status, Long processorType, String parameterHash);
+    Optional<ResilientJobEntity> findByStatusInAndProcessorTypeAndParameterHash(Set<ResilientJobStatus> status, Long processorType, String parameterHash);
 
     @Modifying
-    @Query("update #{#entityName} e set e.sagaContext = :contextJson, e.sagaContextVersion = :contextVersion, e.sagaLastStep = :lastStep where e.id = :id")
+    @Query("update ResilientJobEntity e set e.sagaContext = :contextJson, e.sagaContextVersion = :contextVersion, e.sagaLastStep = :lastStep where e.id = :id")
     void updateSaga(Long id, String contextJson, int contextVersion, String lastStep);
 }

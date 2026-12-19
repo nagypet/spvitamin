@@ -22,13 +22,14 @@ import hu.perit.spvitamin.core.crypto.HashUtils;
 import hu.perit.spvitamin.spring.resilientjobrunner.ProcessorType;
 import hu.perit.spvitamin.spring.resilientjobrunner.ResilientJobStatus;
 import hu.perit.spvitamin.spring.resilientjobrunner.config.ResilientJobProperties;
-import hu.perit.spvitamin.spring.resilientjobrunner.db.entity.AbstractResilientJobEntity;
-import hu.perit.spvitamin.spring.resilientjobrunner.db.repo.AbstractResilientJobRepo;
+import hu.perit.spvitamin.spring.resilientjobrunner.db.entity.ResilientJobEntity;
+import hu.perit.spvitamin.spring.resilientjobrunner.db.repo.ResilientJobRepo;
 import hu.perit.spvitamin.spring.resilientjobrunner.service.api.ResilientJobEntityService;
 import hu.perit.spvitamin.spring.resilientjobrunner.service.api.ResilientJobParameter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -39,21 +40,19 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+@Service
 @RequiredArgsConstructor
 @Slf4j
-public abstract class AbstractResilientJobEntityServiceImpl<T extends AbstractResilientJobEntity> implements ResilientJobEntityService<T>
+public class ResilientJobEntityServiceImpl implements ResilientJobEntityService
 {
     public static final int MAX_CRITERIA_IN_QUERIES = 1000;
 
-    private final AbstractResilientJobRepo<T> repo;
-
-
-    protected abstract T supplyEntity();
+    private final ResilientJobRepo repo;
 
 
     @Override
     @Transactional
-    public T createNew(ResilientJobProperties jobProperties, ResilientJobParameter parameter)
+    public ResilientJobEntity createNew(ResilientJobProperties jobProperties, ResilientJobParameter parameter)
     {
         // Checking if there is already an ongoing job with the same parameters
         // NOTE: This check-then-insert is not atomic. A race condition can create duplicate jobs if two threads
@@ -62,14 +61,14 @@ public abstract class AbstractResilientJobEntityServiceImpl<T extends AbstractRe
         // catching DataIntegrityViolationException here and returning the existing entity.
         String parameterJson = parameter.toJson();
         String parameterHash = HashUtils.get32BytesSha256Hash(parameterJson);
-        T existingEntity = findExistingOngoingJob(jobProperties.getId(), parameterHash).orElse(null);
+        ResilientJobEntity existingEntity = findExistingOngoingJob(jobProperties.getId(), parameterHash).orElse(null);
         if (existingEntity != null)
         {
             log.info("This job is already processing: {}", existingEntity);
             return existingEntity;
         }
 
-        T resilientJobEntity = supplyEntity();
+        ResilientJobEntity resilientJobEntity = new ResilientJobEntity();
         resilientJobEntity.setCreationTimestamp(OffsetDateTime.now());
         resilientJobEntity.setStatus(ResilientJobStatus.CREATED);
         resilientJobEntity.setProcessorType(jobProperties.getId());
@@ -83,7 +82,7 @@ public abstract class AbstractResilientJobEntityServiceImpl<T extends AbstractRe
     }
 
 
-    private Optional<T> findExistingOngoingJob(Long processorType, String parameterHash)
+    private Optional<ResilientJobEntity> findExistingOngoingJob(Long processorType, String parameterHash)
     {
         return this.repo.findByStatusInAndProcessorTypeAndParameterHash(
                 EnumSet.of(ResilientJobStatus.CREATED, ResilientJobStatus.IN_PROGRESS),
@@ -108,10 +107,10 @@ public abstract class AbstractResilientJobEntityServiceImpl<T extends AbstractRe
 
     @Override
     @Transactional
-    public List<T> getNextBatchAndSetInProgressState(ProcessorType processorType, Long lastId)
+    public List<ResilientJobEntity> getNextBatchAndSetInProgressState(ProcessorType processorType, Long lastId)
     {
         PageRequest pageRequest = PageRequest.of(0, 200);
-        List<T> entities = this.repo.findReadyForProcessing(
+        List<ResilientJobEntity> entities = this.repo.findReadyForProcessing(
                 processorType.getProcessorId(),
                 lastId,
                 ResilientJobStatus.CREATED,
@@ -121,7 +120,7 @@ public abstract class AbstractResilientJobEntityServiceImpl<T extends AbstractRe
         if (!entities.isEmpty())
         {
             this.repo.updateStatusAndProcessingStartedTimestamp(
-                    entities.stream().map(i -> i.getId()).toList(),
+                    entities.stream().map(ResilientJobEntity::getId).toList(),
                     ResilientJobStatus.IN_PROGRESS,
                     OffsetDateTime.now()
             );

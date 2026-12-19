@@ -17,10 +17,7 @@
 package hu.perit.spvitamin.spring.security.authservice.provider;
 
 import hu.perit.spvitamin.spring.auth.AuthorizationToken;
-import hu.perit.spvitamin.spring.config.SpringContext;
 import hu.perit.spvitamin.spring.security.AuthenticatedUser;
-import hu.perit.spvitamin.spring.security.auth.jwt.JwtTokenProvider;
-import hu.perit.spvitamin.spring.security.auth.jwt.TokenClaims;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -42,14 +39,7 @@ public abstract class AuthServiceAuthenticationProvider implements Authenticatio
             }
 
             AuthorizationToken token = this.getAuthorizationToken((String) inputToken.getPrincipal(), (String) inputToken.getCredentials());
-
-            // the new AuthenticatedUser will be constructed from the JWT token
-            String jwt = token.getJwt();
-
-            JwtTokenProvider tokenProvider = SpringContext.getBean(JwtTokenProvider.class);
-
-            TokenClaims claims = new TokenClaims(tokenProvider.getClaims(jwt));
-            AuthenticatedUser authenticatedUser = AuthenticatedUser.fromClaims(claims);
+            AuthenticatedUser authenticatedUser = AuthenticatedUser.fromAuthorizationToken(token);
 
             UsernamePasswordAuthenticationToken newAuthentication = new UsernamePasswordAuthenticationToken(authenticatedUser, null, authenticatedUser.getAuthorities());
             newAuthentication.setDetails(token);

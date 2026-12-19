@@ -96,13 +96,14 @@ class ImapEmailDownloaderTest
         when(store.getFolder("INBOX")).thenReturn(folder);
         // Folder interactions
         doNothing().when(folder).open(Folder.READ_ONLY);
-        when(folder.getMessages()).thenReturn(new Message[]{message});
+        when(folder.search(any())).thenReturn(new Message[]{message});
 
         // Message stubs
         when(message.getMessageNumber()).thenReturn(1);
         when(message.getSubject()).thenReturn("Subject");
         when(message.getFrom()).thenReturn(new Address[]{new InternetAddress("sender@test", "Sender Name")});
         when(message.getSentDate()).thenReturn(new Date());
+        when(message.getReceivedDate()).thenReturn(new Date());
         when(message.getContent()).thenReturn("Hello");
 
         // Mock construction of DefaultImapClient to delegate executeWithStore to our mock store
@@ -138,7 +139,7 @@ class ImapEmailDownloaderTest
 
         when(store.getFolder("INBOX")).thenReturn(folder);
         doNothing().when(folder).open(Folder.READ_ONLY);
-        when(folder.getMessages()).thenReturn(new Message[]{});
+        when(folder.search(any())).thenReturn(new Message[0]);
 
         mockedClientConstruction = mockConstruction(DefaultImapClient.class, (mock, context) ->
                 when(mock.executeWithStore(any())).thenAnswer(invocation -> {
@@ -165,7 +166,7 @@ class ImapEmailDownloaderTest
 
         when(store.getFolder("INBOX")).thenReturn(folder);
         doNothing().when(folder).open(Folder.READ_ONLY);
-        when(folder.getMessages()).thenReturn(new Message[]{message});
+        when(folder.search(any())).thenReturn(new Message[]{message});
 
         // 2 MB > 1 MB limit → oversized
         when(message.getSize()).thenReturn(2 * 1024 * 1024);
@@ -205,7 +206,7 @@ class ImapEmailDownloaderTest
 
         when(store.getFolder("INBOX")).thenReturn(folder);
         doNothing().when(folder).open(Folder.READ_ONLY);
-        when(folder.getMessages()).thenReturn(new Message[]{smallMsg, bigMsg});
+        when(folder.search(any())).thenReturn(new Message[]{smallMsg, bigMsg});
 
         // Small message (eligible): 100 KB < 1 MB limit
         when(smallMsg.getSize()).thenReturn(100 * 1024);
@@ -213,6 +214,7 @@ class ImapEmailDownloaderTest
         when(smallMsg.getSubject()).thenReturn("Small Email");
         when(smallMsg.getFrom()).thenReturn(new Address[]{new InternetAddress("small@test", "Small Sender")});
         when(smallMsg.getSentDate()).thenReturn(new Date());
+        when(smallMsg.getReceivedDate()).thenReturn(new Date());
         when(smallMsg.getContent()).thenReturn("Hello small");
 
         // Big message (oversized): 2 MB > 1 MB limit

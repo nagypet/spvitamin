@@ -21,10 +21,12 @@ import hu.perit.spvitamin.spring.resilientjobrunner.ResilientJobStatus;
 import hu.perit.spvitamin.spring.resilientjobrunner.ResilientJobStatusConverter;
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
+import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
-import jakarta.persistence.MappedSuperclass;
+import jakarta.persistence.SequenceGenerator;
+import jakarta.persistence.Table;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import lombok.Getter;
@@ -34,42 +36,24 @@ import lombok.ToString;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 
-// @formatter:off
 /**
- * @Getter
- * @Setter
- * @Entity
- * @Table(name = ResilientJobEntity.TABLE_NAME, schema = Constants.SCHEMA, indexes = {
- *         @Index(name = ResilientJobEntity.IX_CREATION_TIMESTAMP, columnList = AbstractResilientJobEntity.COL_CREATION_TIMESTAMP),
- *         @Index(name = ResilientJobEntity.IX_STATUS, columnList = AbstractResilientJobEntity.COL_STATUS),
- *         @Index(name = ResilientJobEntity.IX_PROCESSING_FIRST_STARTED_TIMESTAMP, columnList = AbstractResilientJobEntity.COL_PROCESSING_FIRST_STARTED_TIMESTAMP),
- *         @Index(name = ResilientJobEntity.IX_PROCESSING_LAST_STARTED_TIMESTAMP, columnList = AbstractResilientJobEntity.COL_PROCESSING_LAST_STARTED_TIMESTAMP),
- *         @Index(name = ResilientJobEntity.IX_NEXT_RETRY_TIMESTAMP, columnList = AbstractResilientJobEntity.COL_NEXT_RETRY_TIMESTAMP),
- *         @Index(name = ResilientJobEntity.IX_PARAMETER_HASH, columnList = AbstractResilientJobEntity.COL_PARAMETER_HASH)
- * })
- * @SequenceGenerator(name = "job_generator", sequenceName = "job_seq", schema = Constants.SCHEMA, allocationSize = 1)
- * @ToString(callSuper = true)
- * @Generated // To disable counting in unit test coverage
- * public class ResilientJobEntity extends AbstractResilientJobEntity
- * {
- *     public static final String TABLE_NAME = "job";
+ * JPA entity for the resilient job runner.
  *
- *     public static final String IX_PREFIX = "ix_email_log_";
- *     public static final String IX_CREATION_TIMESTAMP = IX_PREFIX + "01";
- *     public static final String IX_STATUS = IX_PREFIX + "02";
- *     public static final String IX_PROCESSING_FIRST_STARTED_TIMESTAMP = IX_PREFIX + "03";
- *     public static final String IX_PROCESSING_LAST_STARTED_TIMESTAMP = IX_PREFIX + "04";
- *     public static final String IX_NEXT_RETRY_TIMESTAMP = IX_PREFIX + "05";
- *     public static final String IX_PARAMETER_HASH = IX_PREFIX + "06";
- * }
+ * <p>The table name, schema and sequence can be overridden project-side via {@code META-INF/orm.xml}:
+ * <pre>{@code
+ * <entity class="hu.perit.spvitamin.spring.resilientjobrunner.db.entity.ResilientJobEntity">
+ *     <table name="job" schema="ebsa"/>
+ *     <sequence-generator name="resilient_job_generator" sequence-name="job_seq" schema="ebsa" allocation-size="1"/>
+ * </entity>
+ * }</pre>
  */
-// @formatter:on
-
 @Getter
 @Setter
-@MappedSuperclass
+@Entity
+@Table(name = "resilient_job")
+@SequenceGenerator(name = "resilient_job_generator", sequenceName = "resilient_job_seq", allocationSize = 1)
 @ToString
-public class AbstractResilientJobEntity
+public class ResilientJobEntity
 {
     public static final String COL_ID = "id";
     public static final String COL_CREATION_TIMESTAMP = "creation_timestamp";
@@ -85,11 +69,11 @@ public class AbstractResilientJobEntity
     public static final String COL_PARAMETER_HASH = "parameter_hash";
     public static final String COL_SAGA_CONTEXT = "saga_context";
     public static final String COL_SAGA_CONTEXT_VERSION = "saga_context_version";
-    public static final String COL_LAST_STEP  = "last_step";
-    public static final String COL_OPERATION_ID  = "operation_id";
+    public static final String COL_LAST_STEP = "last_step";
+    public static final String COL_OPERATION_ID = "operation_id";
 
     @Id
-    @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "job_generator")
+    @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "resilient_job_generator")
     @NotNull
     @Column(name = COL_ID, nullable = false)
     private Long id;

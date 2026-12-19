@@ -108,7 +108,12 @@ public class AuthorizationServerProxyImpl implements AuthorizationServerProxy
     private static HttpHeaders alterSetCookieHeader(HttpHeaders headers)
     {
         HttpHeaders result = new HttpHeaders();
-        result.putAll(headers);
+        headers.forEach((name, values) -> {
+            if (!HOP_BY_HOP.contains(name.toLowerCase(java.util.Locale.ROOT)))
+            {
+                result.put(name, values);
+            }
+        });
 
         // A fejlécnév case-insensitive, de használjuk a konstansot a konzisztencia kedvéért
         List<String> original = headers.getOrEmpty(HttpHeaders.SET_COOKIE);

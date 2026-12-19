@@ -74,7 +74,7 @@ class RequestLoggerTest
 
         String subject = RequestLogger.toSubject(request);
         log.debug(subject);
-        assertThat(subject).isEqualTo("{\"comment\":\"String of size 102 beginning with: very very very very very very very very very very very very very very very very very very long co...\",\"content\":{\"bytes\":\"byte[] of length: 164 bytes\",\"fileName\":\"alma.txt\"},\"documentDate\":\"2024-11-03\",\"documentTypeName\":\"testDocumentType\",\"keywords\":[{\"name\":\"testKeyword1\",\"value\":\"testValue1\"},{\"name\":\"testKeyword2\",\"value\":\"testValue2\"}],\"retentionTime\":\"2030-12-31T01:00:00+02:00\",\"uuid\":\"28321ad7-3abc-4899-b0ab-c006c3d2392c\"}");
+        assertThat(subject).isEqualTo("{\"comment\":\"String of size 102 beginning with: very very very very very very very very very very very very very very very very very very long co...\",\"content\":{\"bytes\":\"byte[] of length: 164 bytes\",\"fileName\":\"alma.txt\"},\"documentDate\":\"2024-11-03\",\"documentTypeName\":\"testDocumentType\",\"keywords\":[{\"name\":\"testKeyword1\",\"value\":\"testValue1\"},{\"name\":\"testKeyword2\",\"value\":\"testValue2\"}],\"retentionTime\":\"2030-12-31T00:00:00+01:00\",\"uuid\":\"28321ad7-3abc-4899-b0ab-c006c3d2392c\"}");
     }
 
     private static List<Keyword> getTestKeywords()

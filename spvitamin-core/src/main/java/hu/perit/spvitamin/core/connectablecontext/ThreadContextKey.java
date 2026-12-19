@@ -35,8 +35,12 @@ public class ThreadContextKey extends GenericContextKey<String>
     public boolean isInvalid()
     {
         if (this.keyValue == null) return true;
-        if (this.getThreadByName(this.keyValue) == null) return true;
-        return !this.getThreadByName(this.keyValue).isAlive(); // NOSONAR
+        Thread threadByName = this.getThreadByName(this.keyValue);
+        if (threadByName == null)
+        {
+            return true;
+        }
+        return !threadByName.isAlive(); // NOSONAR
     }
 
     private Thread getThreadByName(String threadName)

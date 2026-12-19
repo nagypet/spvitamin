@@ -19,19 +19,19 @@ package hu.perit.spvitamin.spring.resilientjobrunner.service.api;
 import hu.perit.spvitamin.spring.resilientjobrunner.ProcessorType;
 import hu.perit.spvitamin.spring.resilientjobrunner.ResilientJobStatus;
 import hu.perit.spvitamin.spring.resilientjobrunner.config.ResilientJobProperties;
-import hu.perit.spvitamin.spring.resilientjobrunner.db.entity.AbstractResilientJobEntity;
+import hu.perit.spvitamin.spring.resilientjobrunner.db.entity.ResilientJobEntity;
 
 import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.List;
 
-public interface ResilientJobEntityService<T extends AbstractResilientJobEntity>
+public interface ResilientJobEntityService
 {
-    T createNew(ResilientJobProperties jobProperties, ResilientJobParameter parameter);
+    ResilientJobEntity createNew(ResilientJobProperties jobProperties, ResilientJobParameter parameter);
 
     int resetStuckInProgressEntities(ProcessorType processorType, Duration timeout);
 
-    List<T> getNextBatchAndSetInProgressState(ProcessorType processorType, Long lastId);
+    List<ResilientJobEntity> getNextBatchAndSetInProgressState(ProcessorType processorType, Long lastId);
 
     int resetInProgressEntitiesById(List<Long> ids);
 

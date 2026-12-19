@@ -1,7 +1,7 @@
 package hu.perit.spvitamin.spring.resilientjobrunner.saga;
 
 import hu.perit.spvitamin.core.saga.SagaStep;
-import hu.perit.spvitamin.spring.resilientjobrunner.db.entity.AbstractResilientJobEntity;
+import hu.perit.spvitamin.spring.resilientjobrunner.db.entity.ResilientJobEntity;
 import hu.perit.spvitamin.spring.resilientjobrunner.service.api.ResilientJobParameter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -9,6 +9,7 @@ import org.mockito.InOrder;
 
 import java.util.List;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -29,7 +30,7 @@ class SagaExecutorTest
     // Test doubles
     // -------------------------------------------------------------------------
 
-    static class StubEntity extends AbstractResilientJobEntity {}
+    static class StubEntity extends ResilientJobEntity {}
 
     static class StubParam extends ResilientJobParameter
     {
@@ -262,5 +263,62 @@ class SagaExecutorTest
 
         verify(sagaDef).loadContext("{\"state\":\"init\"}", 3);
         verify(sagaDef).loadParameter("{\"id\":7}", 2);
+    }
+
+
+    /**
+     * Lépéshiba esetén nincs kompenzáció, mert a runner még újrapróbálhatja a jobot.
+     */
+    @Test
+    void execute_stepThrows_noCompensation() throws Exception
+    {
+        when(sagaDef.steps()).thenReturn(List.of(step1, step2));
+        when(step1.isCompleted(context)).thenReturn(true);
+        when(step2.isCompleted(context)).thenReturn(false);
+        doThrow(new RuntimeException("step failed")).when(step2).execute(param, context);
+
+        assertThatThrownBy(() -> executor.execute(job)).hasMessage("step failed");
+
+        verify(step1, never()).compensate(any(), any());
+        verify(step2, never()).compensate(any(), any());
+    }
+
+
+    /**
+     * A sikeres lépés után az entitás saga mezői is frissülnek, mert az onError ezt az entitást kapja meg.
+     */
+    @Test
+    void execute_stepCompleted_entitySynchronized() throws Exception
+    {
+        when(sagaDef.steps()).thenReturn(List.of(step1));
+        when(step1.isCompleted(context)).thenReturn(false);
+
+        executor.execute(job);
+
+        assertThat(job.getSagaContext()).isEqualTo(context.toJson());
+        assertThat(job.getSagaContextVersion()).isEqualTo(1);
+        assertThat(job.getSagaLastStep()).isEqualTo(step1.getClass().getSimpleName());
+    }
+
+
+    /**
+     * A compensate csak az elkészült lépéseket vonja vissza, fordított sorrendben, majd menti a contextet.
+     */
+    @Test
+    void compensate_completedStepsCompensatedInReverseOrderAndContextPersisted()
+    {
+        SagaStep<StubParam, StubContext> step3 = mock(SagaStep.class);
+        when(sagaDef.steps()).thenReturn(List.of(step1, step2, step3));
+        when(step1.isCompleted(context)).thenReturn(true);
+        when(step2.isCompleted(context)).thenReturn(true);
+        when(step3.isCompleted(context)).thenReturn(false);
+
+        executor.compensate(job);
+
+        InOrder order = inOrder(step2, step1, sagaDef);
+        order.verify(step2).compensate(param, context);
+        order.verify(step1).compensate(param, context);
+        order.verify(sagaDef).persistContext(1L, context, SagaExecutor.COMPENSATED_STEP);
+        verify(step3, never()).compensate(any(), any());
     }
 }

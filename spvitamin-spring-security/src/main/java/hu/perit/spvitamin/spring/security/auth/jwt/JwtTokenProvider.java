@@ -259,6 +259,7 @@ public class JwtTokenProvider
         claims.setSource(token.getSource());
         claims.setSessionId(token.getSid());
         claims.setAdditionalClaims(token.getAdditionalClaims());
+        claims.setCredentialType(token.getCredentialType());
 
         Key privateKey = KeystoreUtils.getPrivateKey();
         return Jwts.builder()
@@ -295,6 +296,7 @@ public class JwtTokenProvider
                 .source(tokenClaims.getSource())
                 .sid(tokenClaims.getSessionId())
                 .additionalClaims(tokenClaims.getAdditionalClaims())
+                .credentialType(tokenClaims.getCredentialType())
                 .build();
     }
 
@@ -347,7 +349,7 @@ public class JwtTokenProvider
         }
         catch (Exception e)
         {
-            log.error("JWT token parse failed! {}", StackTracer.toString(e));
+            log.warn("JWT token parse failed! {}", StackTracer.toString(e));
             return true;
         }
     }

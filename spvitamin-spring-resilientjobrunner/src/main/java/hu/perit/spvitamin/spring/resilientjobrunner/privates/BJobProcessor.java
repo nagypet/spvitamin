@@ -24,7 +24,7 @@ import hu.perit.spvitamin.spring.resilientjobrunner.ProcessorType;
 import hu.perit.spvitamin.spring.resilientjobrunner.ResilientJobStatus;
 import hu.perit.spvitamin.spring.resilientjobrunner.config.ResilientJobCollectionProperties;
 import hu.perit.spvitamin.spring.resilientjobrunner.config.ResilientJobProperties;
-import hu.perit.spvitamin.spring.resilientjobrunner.db.entity.AbstractResilientJobEntity;
+import hu.perit.spvitamin.spring.resilientjobrunner.db.entity.ResilientJobEntity;
 import hu.perit.spvitamin.spring.resilientjobrunner.service.api.ResilientJobEntityService;
 import hu.perit.spvitamin.spring.threadcontext.ThreadContextDecorator;
 import jakarta.annotation.PostConstruct;
@@ -48,7 +48,7 @@ import java.util.concurrent.TimeUnit;
 class BJobProcessor
 {
     private final ResilientJobCollectionProperties resilientJobCollectionProperties;
-    private final ResilientJobEntityService<? extends AbstractResilientJobEntity> resilientJobEntityService;
+    private final ResilientJobEntityService resilientJobEntityService;
     private final Map<ProcessorType, BatchExecutor> executorMap = new HashMap<>();
     private ScheduledExecutorService scheduler;
 
@@ -127,10 +127,9 @@ class BJobProcessor
     // This method must not throw any exception, otherwise the scheduled process will be stopped.
     void process(ProcessorType processorType)
     {
-        try (var ctx = ThreadContextDecorator.with(processorType.getName(), null))
+        ResilientJobProperties properties = getProperties(processorType);
+        try (var ctx = ThreadContextDecorator.with(properties.getContextDecoratorTag(), processorType.getName(), null))
         {
-            ResilientJobProperties properties = getProperties(processorType);
-
             int countResetedEntities = this.resilientJobEntityService.resetStuckInProgressEntities(processorType, properties.getProcessingTimeout());
             if (countResetedEntities > 0)
             {
@@ -142,7 +141,7 @@ class BJobProcessor
             {
                 // Here the lastId is only needed to enforce iterating through the whole list. Otherwise, we would
                 // get failed jobs immediately back, and the while loop would run continuously.
-                List<? extends AbstractResilientJobEntity> entities = getNextBatch(processorType, lastId);
+                List<ResilientJobEntity> entities = getNextBatch(processorType, lastId);
                 if (entities.isEmpty())
                 {
                     return;
@@ -188,11 +187,11 @@ class BJobProcessor
     }
 
 
-    List<? extends AbstractResilientJobEntity> getNextBatch(ProcessorType processorType, long lastId)
+    List<ResilientJobEntity> getNextBatch(ProcessorType processorType, long lastId)
     {
         try
         {
-            List<? extends AbstractResilientJobEntity> entities = this.resilientJobEntityService.getNextBatchAndSetInProgressState(processorType, lastId);
+            List<ResilientJobEntity> entities = this.resilientJobEntityService.getNextBatchAndSetInProgressState(processorType, lastId);
             if (entities.isEmpty())
             {
                 return entities;

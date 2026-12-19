@@ -35,17 +35,24 @@ import org.springframework.stereotype.Component;
 public class ServerProperties
 {
 
+    // Parameter for standalone deployment
     private String fqdn = "localhost";
     private int port = 8080;
-    // externalUrl can be used in K8s or OpenShift deployment, where services often have external routes.
+    // Parameter for K8s deployment
+    // The externalUrl is used within the admin-gui to display URLs. It can be used in K8s or OpenShift deployment.
     // Can be something like that: "https://${APP_NAME}.${K8S_NAMESPACE}"
     private String externalUrl;
+    // Parameter for frontdoor deployment
+    // In case of an enterprise deployment, generally the admin-gui is not available. If the application is running
+    // behind a frontdoor, the frontdoorUrl can be used to construct the URLs.
+    private String frontdoorUrl;
 
     @NestedConfigurationProperty
     private Ssl ssl;
 
     @NestedConfigurationProperty
     private final ErrorProperties error = new ErrorProperties();
+
 
     public String getProtocollAsString()
     {
@@ -55,6 +62,7 @@ public class ServerProperties
         }
         return this.ssl.enabled ? "https" : "http";
     }
+
 
     public String getServiceUrl()
     {
@@ -67,6 +75,17 @@ public class ServerProperties
         // Service URL for K8s deployment
         return this.externalUrl;
     }
+
+
+    public String getFrontdoorUrl()
+    {
+        if (StringUtils.isBlank(this.frontdoorUrl))
+        {
+            return this.getServiceUrl();
+        }
+        return this.frontdoorUrl;
+    }
+
 
     @Getter
     @Setter
@@ -85,12 +104,14 @@ public class ServerProperties
 
 
     @Data
-    public static class ErrorProperties {
+    public static class ErrorProperties
+    {
         private boolean includeException = true;
         private ErrorProperties.IncludeAttribute includeStacktrace = IncludeAttribute.ALWAYS;
         private ErrorProperties.IncludeAttribute includeMessage = IncludeAttribute.ALWAYS;
 
-        public enum IncludeAttribute {
+        public enum IncludeAttribute
+        {
             NEVER,
             ALWAYS,
             ON_PARAM;

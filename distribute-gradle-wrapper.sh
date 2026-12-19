@@ -17,6 +17,7 @@
 #
 
 copyTo() {
+  mkdir -p ./$1/gradle/wrapper
   cp -r ./gradle/wrapper/ ./$1/gradle
   cp ./gradlew.bat ./$1
   cp ./gradlew ./$1

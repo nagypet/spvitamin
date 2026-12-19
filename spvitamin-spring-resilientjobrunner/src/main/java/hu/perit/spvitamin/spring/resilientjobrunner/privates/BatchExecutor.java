@@ -18,7 +18,7 @@ package hu.perit.spvitamin.spring.resilientjobrunner.privates;
 
 import hu.perit.spvitamin.core.batchprocessing.BatchProcessor;
 import hu.perit.spvitamin.spring.resilientjobrunner.AbstractProcessor;
-import hu.perit.spvitamin.spring.resilientjobrunner.db.entity.AbstractResilientJobEntity;
+import hu.perit.spvitamin.spring.resilientjobrunner.db.entity.ResilientJobEntity;
 
 class BatchExecutor extends BatchProcessor
 {
@@ -32,7 +32,7 @@ class BatchExecutor extends BatchProcessor
     }
 
 
-    public BJob createBJob(AbstractResilientJobEntity entity)
+    public BJob createBJob(ResilientJobEntity entity)
     {
         return new BJob(entity, processor);
     }

@@ -17,6 +17,7 @@
 package hu.perit.spvitamin.spring.security;
 
 import hu.perit.spvitamin.json.JSonSerializer;
+import hu.perit.spvitamin.spring.auth.AuthorizationToken;
 import hu.perit.spvitamin.spring.exception.BadTokenException;
 import hu.perit.spvitamin.spring.security.auth.jwt.TokenClaims;
 import lombok.AllArgsConstructor;
@@ -26,14 +27,17 @@ import lombok.NoArgsConstructor;
 import lombok.ToString;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.AuthorityUtils;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 import tools.jackson.core.JacksonException;
 
 import java.io.Serial;
 import java.io.Serializable;
 import java.text.MessageFormat;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -85,6 +89,32 @@ public class AuthenticatedUser implements UserDetails
                 .anonymous(false)
                 .source(claims.getSource())
                 .additionalClaims(claims.getAdditionalClaims())
+                .credentialType(claims.getCredentialType())
+                .build();
+    }
+
+
+    public static AuthenticatedUser fromAuthorizationToken(AuthorizationToken token)
+    {
+        if (token == null)
+        {
+            return null;
+        }
+        List<GrantedAuthority> authorities = new ArrayList<>();
+        if (token.getRls() != null)
+            token.getRls().stream().map(SimpleGrantedAuthority::new).forEach(authorities::add);
+        if (token.getScope() != null)
+            token.getScope().stream().map(s -> new SimpleGrantedAuthority("SCOPE_" + s)).forEach(authorities::add);
+
+        return AuthenticatedUser.builder()
+                .username(token.getSub())
+                .displayName(token.getPreferredUsername())
+                .userId(token.getUid())
+                .authorities(authorities)
+                .anonymous(false)
+                .source(token.getSource())
+                .additionalClaims(token.getAdditionalClaims())
+                .credentialType(token.getCredentialType())
                 .build();
     }
 

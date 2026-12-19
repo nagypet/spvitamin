@@ -162,6 +162,26 @@ dependencyManagement {
   - LoggedRestMethod annotation fixed to be compatible with SneakyThrows
   - new modul: spvitamin-images for basic image manipulation functions
   - new modul: spvitamin-spring-email for a robust IMAD downloader
+- 2026-12-19:
+  - spvitamin-spring-resilientjobrunner: the JPA entity, repository and service are now part of the module
+    (`ResilientJobEntity`, `ResilientJobRepo`, `ResilientJobEntityServiceImpl`), the `Abstract*` variants are removed
+  - spvitamin-spring-resilientjobrunner: retry with exponential back-off, `operationId` as idempotency key,
+    `RetryTimeOverride`, own `ScheduledExecutorService` (`@EnableScheduling` not required), README rewritten
+  - spvitamin-spring-resilientjobrunner: durable multi-step jobs (sagas): `AbstractSagaProcessor`, `SagaExecutor`
+  - new modul: spvitamin-spring-resilientjobrunner-quota for rate limiting / quota management of the job processors
+  - SagaRunner: in durable mode a failing step does not trigger compensation any more (the saga can be retried
+    from the persisted state), new `compensate(parameter, context)` method for the final failure
+  - new arrays package in spvitamin-core: `ArrayComparator`, `ArrayMerger`, `Pair`
+  - spvitamin-spring-security: SOAP authentication support (`@EnableSoapAuthentication`, `@AuthenticateWith`)
+  - spvitamin-spring-security: `AuthenticatedUser.fromAuthorizationToken()`, `AuthorizationService.setAuthorizationToken()`,
+    `credentialType` JWT claim, JWT parse failure is logged as warning
+  - spvitamin-spring-security-authservice: hop-by-hop headers are not forwarded
+  - ServerProperties: new `frontdoorUrl` parameter
+  - SecurityProperties: `auth` is required in RESOURCE_SERVER mode
+  - ThreadContextDecorator: new `with(contextTag, batchId, traceId)` factory method
+  - Feign: default `Content-Type: application/json` for POST/PUT/PATCH, eager init of message converters
+    (race condition fixed)
+  - ThreadContextKey: NPE-safe thread lookup
 
 ### 4.0.3-1-RELEASE not yet released
 - 2026-02-28: Java21, SpringBoot 4.0.3

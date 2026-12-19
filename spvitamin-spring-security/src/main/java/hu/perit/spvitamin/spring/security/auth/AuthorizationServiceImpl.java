@@ -17,8 +17,10 @@
 package hu.perit.spvitamin.spring.security.auth;
 
 import hu.perit.spvitamin.core.domainuser.DomainUser;
+import hu.perit.spvitamin.spring.auth.AuthorizationToken;
 import hu.perit.spvitamin.spring.exception.AuthorizationException;
 import hu.perit.spvitamin.spring.security.AuthenticatedUser;
+import org.springframework.security.authentication.AbstractAuthenticationToken;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContext;
@@ -90,6 +92,18 @@ public class AuthorizationServiceImpl implements AuthorizationService
         else
         {
             SecurityContextHolder.clearContext();
+        }
+    }
+
+
+    @Override
+    public void setAuthorizationToken(AuthorizationToken token)
+    {
+        setAuthenticatedUser(AuthenticatedUser.fromAuthorizationToken(token));
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (token != null && authentication instanceof AbstractAuthenticationToken abstractAuthenticationToken)
+        {
+            abstractAuthenticationToken.setDetails(token);
         }
     }
 

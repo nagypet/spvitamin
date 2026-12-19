@@ -57,6 +57,10 @@ dependencies {
     implementation 'org.springframework.session:spring-session-core'
     annotationProcessor "org.springframework.boot:spring-boot-configuration-processor"
 
+    // Aspectj
+    runtimeOnly libs.aspectj.rt
+    implementation libs.aspectj.weaver
+
     // apache.commons
     implementation libs.commons.lang3
     implementation libs.commons.collections4

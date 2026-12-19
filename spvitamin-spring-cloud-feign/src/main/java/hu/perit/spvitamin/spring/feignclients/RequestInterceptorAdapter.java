@@ -35,5 +35,17 @@ public class RequestInterceptorAdapter implements RequestInterceptor
     public void apply(RequestTemplate requestTemplate)
     {
         this.interceptors.forEach(interceptor -> interceptor.apply(requestTemplate));
+
+        // Default Content-Type fallback: if no interceptor set it, use application/json for body-bearing methods
+        boolean hasContentType = requestTemplate.headers().keySet().stream()
+                .anyMatch(h -> h.equalsIgnoreCase("Content-Type"));
+        if (!hasContentType)
+        {
+            String method = requestTemplate.method();
+            if ("POST".equalsIgnoreCase(method) || "PUT".equalsIgnoreCase(method) || "PATCH".equalsIgnoreCase(method))
+            {
+                requestTemplate.header("Content-Type", "application/json");
+            }
+        }
     }
 }

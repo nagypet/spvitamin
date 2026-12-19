@@ -27,8 +27,9 @@ public interface SagaStep<P, C>
     void execute(P parameter, C context) throws Exception;
 
     /**
-     * Opcionális kompenzáció: ha egy rákövetkező lépés véglegesen hibásodik, ez a metódus
-     * visszavonja az ebben a lépésben elvégzett mellékhatást.
+     * Opcionális kompenzáció: ha a saga véglegesen hibásodik, ez a metódus visszavonja az ebben a lépésben
+     * elvégzett mellékhatást. A lépés által a contextbe írt eredményt is törölni kell, hogy
+     * {@link #isCompleted} utána false-t adjon, és egy esetleges újrafuttatás a lépést újra végrehajtsa.
      */
     default void compensate(P parameter, C context)
     {

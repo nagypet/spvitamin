@@ -16,13 +16,14 @@ import java.util.function.BiConsumer;
  * <p>
  * Két módban használható:
  * <ul>
- *   <li><b>In-memory mód</b>: {@code new SagaRunner<>(steps)} — csak kompenzáció, nincs perzisztálás</li>
+ *   <li><b>In-memory mód</b>: {@code new SagaRunner<>(steps)} — nincs perzisztálás és nincs újrapróbálás, ezért
+ *       ha egy lépés kivételt dob, a már elvégzett lépések {@code compensate()} metódusa azonnal, fordított
+ *       sorrendben hívódik meg.</li>
  *   <li><b>Durable mód</b>: {@code new SagaRunner<>(steps, persistContext)} — minden lépés után
- *       a {@code persistContext} callback menti az állapotot (pl. DB)</li>
+ *       a {@code persistContext} callback menti az állapotot (pl. DB). Hiba esetén nincs automatikus kompenzáció,
+ *       mert a hívó újrapróbálhatja a sagát, ami a mentett állapotból folytatódik. Ha a hiba végleges, a hívó
+ *       a {@link #compensate(Object, Object)} metódussal vonhatja vissza az elvégzett lépéseket.</li>
  * </ul>
- * <p>
- * Ha egy lépés kivételt dob, a már sikeresen elvégzett lépések {@code compensate()} metódusa
- * fordított sorrendben hívódik meg.
  */
 @Slf4j
 public class SagaRunner<P, C>
@@ -77,10 +78,28 @@ public class SagaRunner<P, C>
         }
         catch (Exception e)
         {
-            log.error("Saga step failed, starting compensation for {} completed step(s)", completed.size());
-            compensate(parameter, context, completed);
+            if (persistContext == null)
+            {
+                log.error("Saga step failed, starting compensation for {} completed step(s)", completed.size());
+                compensate(parameter, context, completed);
+            }
+            else
+            {
+                log.error("Saga step failed after {} completed step(s), progress is persisted", completed.size());
+            }
             throw e;
         }
+    }
+
+    /**
+     * Visszavonja azokat a lépéseket, amelyek a context szerint elkészültek ({@link SagaStep#isCompleted}),
+     * fordított sorrendben. Durable módban a saga végleges hibájakor kell meghívni.
+     */
+    public void compensate(P parameter, C context)
+    {
+        List<SagaStep<P, C>> completed = steps.stream().filter(step -> step.isCompleted(context)).toList();
+        log.info("Starting compensation for {} completed step(s)", completed.size());
+        compensate(parameter, context, completed);
     }
 
     private void compensate(P parameter, C context, List<SagaStep<P, C>> completed)

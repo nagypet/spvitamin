@@ -239,4 +239,76 @@ class SagaRunnerTest
         assertThat(ctx.getSubscriptionId()).isEqualTo(4200L);
         assertThat(subscriptionClient.createdForCompanyIds).containsExactly(42L);
     }
+
+
+    @Test
+    void durableModeFailureDoesNotCompensateButPersistsProgress()
+    {
+        FakeCompanyRepo companyRepo = new FakeCompanyRepo();
+        FakeSubscriptionClient subscriptionClient = new FakeSubscriptionClient();
+        subscriptionClient.shouldFail = true;
+        List<String> persistedSteps = new ArrayList<>();
+
+        SagaRunner<RegistrationParam, RegistrationContext> runner = new SagaRunner<>(List.of(
+                new CreateCompanyStep(companyRepo),
+                new CreateSubscriptionStep(subscriptionClient)
+        ), (ctx, stepName) -> persistedSteps.add(stepName));
+
+        RegistrationContext ctx = new RegistrationContext();
+
+        assertThatThrownBy(() -> runner.execute(new RegistrationParam("Acme Kft.", "PRO"), ctx))
+                .hasMessage("Subscription service unavailable");
+
+        // Nincs kompenzáció: a következő próbálkozás a mentett állapotból folytatódik
+        assertThat(companyRepo.deletedIds).isEmpty();
+        assertThat(ctx.getCompanyId()).isEqualTo(1L);
+        assertThat(persistedSteps).containsExactly("CreateCompanyStep");
+    }
+
+
+    @Test
+    void compensateUndoesOnlyCompletedStepsInReverseOrder()
+    {
+        FakeCompanyRepo companyRepo = new FakeCompanyRepo();
+        List<String> compensated = new ArrayList<>();
+
+        SagaStep<RegistrationParam, RegistrationContext> companyStep = new CreateCompanyStep(companyRepo)
+        {
+            @Override
+            public void compensate(RegistrationParam param, RegistrationContext ctx)
+            {
+                compensated.add("company");
+                super.compensate(param, ctx);
+            }
+        };
+        SagaStep<RegistrationParam, RegistrationContext> subscriptionStep = new CreateSubscriptionStep(new FakeSubscriptionClient())
+        {
+            @Override
+            public void compensate(RegistrationParam param, RegistrationContext ctx)
+            {
+                compensated.add("subscription");
+                ctx.setSubscriptionId(null);
+            }
+        };
+        SagaRunner<RegistrationParam, RegistrationContext> runner = new SagaRunner<>(List.of(companyStep, subscriptionStep), (ctx, stepName) -> {});
+
+        // Mindkét lépés kész
+        RegistrationContext ctx = new RegistrationContext();
+        ctx.setCompanyId(7L);
+        ctx.setSubscriptionId(700L);
+        runner.compensate(new RegistrationParam("Acme Kft.", "PRO"), ctx);
+
+        assertThat(compensated).containsExactly("subscription", "company");
+        assertThat(companyRepo.deletedIds).containsExactly(7L);
+        assertThat(ctx.getCompanyId()).isNull();
+        assertThat(ctx.getSubscriptionId()).isNull();
+
+        // Csak az első lépés kész
+        compensated.clear();
+        RegistrationContext partialCtx = new RegistrationContext();
+        partialCtx.setCompanyId(8L);
+        runner.compensate(new RegistrationParam("Acme Kft.", "PRO"), partialCtx);
+
+        assertThat(compensated).containsExactly("company");
+    }
 }

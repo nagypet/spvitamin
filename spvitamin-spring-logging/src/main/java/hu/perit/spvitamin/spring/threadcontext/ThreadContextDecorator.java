@@ -27,7 +27,13 @@ public class ThreadContextDecorator implements AutoCloseable
 
     public static ThreadContextDecorator with(String batchId, String traceId)
     {
-        return new ThreadContextDecorator("batchId", batchId, new ThreadContextDecorator("traceId", traceId));
+        return with("batchId", batchId, traceId);
+    }
+
+
+    public static ThreadContextDecorator with(String contextTag, String batchId, String traceId)
+    {
+        return new ThreadContextDecorator(contextTag, batchId, new ThreadContextDecorator("traceId", traceId));
     }
 
 

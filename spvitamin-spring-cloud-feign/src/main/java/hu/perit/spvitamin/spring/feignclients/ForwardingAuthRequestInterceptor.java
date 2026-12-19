@@ -50,7 +50,6 @@ public class ForwardingAuthRequestInterceptor implements RequestInterceptor
         if (authorizationHeader != null)
         {
             template.header("Authorization", authorizationHeader);
-            template.header("Content-Type", "application/json");
         }
     }
 

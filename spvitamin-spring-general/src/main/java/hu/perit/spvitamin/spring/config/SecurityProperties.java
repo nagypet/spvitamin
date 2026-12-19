@@ -101,6 +101,13 @@ public class SecurityProperties
                 }
             }
         }
+        else if (this.mode == SecurityProperties.Mode.RESOURCE_SERVER)
+        {
+            if (this.auth == null)
+            {
+                throw new IllegalStateException("auth must be set! Please ensure to set the very same clientId and cookie-names as at the auth-service!");
+            }
+        }
     }
 
 

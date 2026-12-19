@@ -20,7 +20,7 @@ import hu.perit.spvitamin.spring.resilientjobrunner.AbstractProcessor;
 import hu.perit.spvitamin.spring.resilientjobrunner.ProcessorType;
 import hu.perit.spvitamin.spring.resilientjobrunner.config.ResilientJobCollectionProperties;
 import hu.perit.spvitamin.spring.resilientjobrunner.config.ResilientJobProperties;
-import hu.perit.spvitamin.spring.resilientjobrunner.db.entity.AbstractResilientJobEntity;
+import hu.perit.spvitamin.spring.resilientjobrunner.db.entity.ResilientJobEntity;
 import hu.perit.spvitamin.spring.resilientjobrunner.service.api.ResilientJobEntityService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -47,7 +47,7 @@ import static org.mockito.Mockito.when;
 class BJobProcessorTest
 {
     private ResilientJobCollectionProperties collectionProperties;
-    private ResilientJobEntityService<?> resilientJobEntityService;
+    private ResilientJobEntityService resilientJobEntityService;
 
 
     @BeforeEach
@@ -166,20 +166,20 @@ class BJobProcessorTest
 
 
         @Override
-        public void processJob(AbstractResilientJobEntity entity)
+        public void processJob(ResilientJobEntity entity)
         {
             // no-op
         }
 
 
         @Override
-        public void onError(AbstractResilientJobEntity entity, Exception e)
+        public void onError(ResilientJobEntity entity, Exception e)
         {
             // no-op
         }
     }
 
-    static class TestResilientJobEntity extends AbstractResilientJobEntity
+    static class TestResilientJobEntity extends ResilientJobEntity
     {
         private final Long id;
         private final OffsetDateTime creationTimestamp;

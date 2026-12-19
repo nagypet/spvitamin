@@ -16,6 +16,7 @@
 
 package hu.perit.spvitamin.spring.security.auth;
 
+import hu.perit.spvitamin.spring.auth.AuthorizationToken;
 import hu.perit.spvitamin.spring.info.SessionUserService;
 import hu.perit.spvitamin.spring.security.AuthenticatedUser;
 import org.springframework.security.core.Authentication;
@@ -27,6 +28,8 @@ public interface AuthorizationService extends SessionUserService
     boolean isOAuth2Authentication(Authentication authentication);
 
     void setAuthenticatedUser(AuthenticatedUser authenticatedUser);
+
+    void setAuthorizationToken(AuthorizationToken token);
 
     AuthenticatedUser getAuthenticatedUser();
 }

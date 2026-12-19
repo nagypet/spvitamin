@@ -23,7 +23,8 @@ import hu.perit.spvitamin.spring.config.SpringContext;
 import hu.perit.spvitamin.spring.resilientjobrunner.AbstractProcessor;
 import hu.perit.spvitamin.spring.resilientjobrunner.ResilientJobContext;
 import hu.perit.spvitamin.spring.resilientjobrunner.ResilientJobStatus;
-import hu.perit.spvitamin.spring.resilientjobrunner.db.entity.AbstractResilientJobEntity;
+import hu.perit.spvitamin.spring.resilientjobrunner.RetryTimeOverride;
+import hu.perit.spvitamin.spring.resilientjobrunner.db.entity.ResilientJobEntity;
 import hu.perit.spvitamin.spring.resilientjobrunner.service.api.ResilientJobEntityService;
 import hu.perit.spvitamin.spring.threadcontext.ThreadContextDecorator;
 import lombok.RequiredArgsConstructor;
@@ -36,16 +37,16 @@ import java.time.OffsetDateTime;
 @Slf4j
 class BJob extends ContextAwareBatchJob
 {
-    private final AbstractResilientJobEntity entity;
+    private final ResilientJobEntity entity;
     private final AbstractProcessor processor;
 
-    private final ResilientJobEntityService<?> resilientJobEntityService = SpringContext.getBean(ResilientJobEntityService.class);
+    private final ResilientJobEntityService resilientJobEntityService = SpringContext.getBean(ResilientJobEntityService.class);
 
 
     @Override
     protected Void execute() throws Exception
     {
-        try (var ctx = ThreadContextDecorator.with(processor.getProcessorType().getName(), BJobHelper.getTraceId(processor.getProcessorType(), entity.getId()));
+        try (var ctx = ThreadContextDecorator.with(processor.getProperties().getContextDecoratorTag(), processor.getProcessorType().getName(), BJobHelper.getTraceId(processor.getProcessorType(), entity.getId()));
              var jobCtx = ResilientJobContext.bind(entity.getOperationId()))
         {
             try
@@ -62,7 +63,11 @@ class BJob extends ContextAwareBatchJob
                 if (isRetryable || !isItemRelated)
                 {
                     // retryable or unknown error => we will retry the job
-                    OffsetDateTime nextRetryTimestamp = calculateNextRetryTimestamp(entity.getRetryCount());
+                    // If the exception carries an explicit retry time (RetryTimeOverride), use that
+                    // instead of the default exponential backoff (e.g. quota-exhaustion exceptions).
+                    OffsetDateTime nextRetryTimestamp = (e instanceof RetryTimeOverride override)
+                            ? override.getRetryAfter()
+                            : calculateNextRetryTimestamp(entity.getRetryCount());
                     boolean canRetryAgain = shouldRetryAgain(nextRetryTimestamp);
 
                     if (canRetryAgain)
