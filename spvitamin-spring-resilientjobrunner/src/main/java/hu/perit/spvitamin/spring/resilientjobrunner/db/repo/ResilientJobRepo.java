@@ -20,6 +20,7 @@ import hu.perit.spvitamin.spring.resilientjobrunner.ResilientJobStatus;
 import hu.perit.spvitamin.spring.resilientjobrunner.db.entity.ResilientJobEntity;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.QueryHint;
+import org.springframework.context.annotation.Primary;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
@@ -32,6 +33,10 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
+/**
+ * A further job table needs its own sub-interface. This one is the primary, so its injection remains unambiguous.
+ */
+@Primary
 public interface ResilientJobRepo extends JpaRepository<ResilientJobEntity, Long>
 {
     // The 'coalesce(e.processingLastStartedTimestamp, e.creationTimestamp)' is only necessary for the database migration
@@ -92,6 +97,15 @@ public interface ResilientJobRepo extends JpaRepository<ResilientJobEntity, Long
             OffsetDateTime nextRetryTimestamp,
             String errorText
     );
+
+    @Modifying
+    @Query("update ResilientJobEntity e set e.status = :status, e.nextRetryTimestamp = :nextRetryTimestamp where e.id = :id")
+    void updateStatusAndNextRetryTimestamp(
+            Long id,
+            ResilientJobStatus status,
+            OffsetDateTime nextRetryTimestamp
+    );
+
 
     @Modifying
     @Query("update ResilientJobEntity e set e.status = :status where e.id in :ids and e.status = :criteria")

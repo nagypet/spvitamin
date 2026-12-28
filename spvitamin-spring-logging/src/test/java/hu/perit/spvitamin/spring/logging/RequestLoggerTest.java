@@ -20,10 +20,13 @@ import hu.perit.spvitamin.spring.restmethodlogger.Arguments;
 import lombok.Data;
 import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpHeaders;
 
 import javax.xml.datatype.DatatypeConfigurationException;
 import javax.xml.datatype.DatatypeFactory;
 import javax.xml.datatype.XMLGregorianCalendar;
+import java.io.ByteArrayInputStream;
+import java.io.InputStream;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
@@ -105,5 +108,51 @@ class RequestLoggerTest
         String subject = RequestLogger.toSubject(Arguments.create(List.of("request", "username", "password", "processID"), request, "IDXAPI", "Obama", "123"));
         log.debug(subject);
         assertThat(subject).isEqualTo("{\"request\":{\"comment\":\"String of size 102 beginning with: very very very very very very very very very very very very very very very very very very long co...\",\"content\":{\"bytes\":\"byte[] of length: 164 bytes\",\"fileName\":\"alma.txt\"},\"documentDate\":\"2024-11-03\",\"documentTypeName\":\"testDocumentType\",\"keywords\":[{\"name\":\"testKeyword1\",\"value\":\"testValue1\"},{\"name\":\"testKeyword2\",\"value\":\"testValue2\"}]},\"username\":\"IDXAPI\",\"password\":\"*** [hidden]\",\"processID\":\"123\"}");
+    }
+
+
+    @Test
+    void httpHeaders_shouldBeLoggedWithMaskedCredentials()
+    {
+        HttpHeaders headers = new HttpHeaders();
+        headers.add("X-Hub-Signature", "sha256=0123456789abcdef");
+        headers.add("Authorization", "Basic dXNlcjpzZWNyZXQ=");
+        headers.add("Password", "secret");
+        headers.add("Accept", "text/plain");
+        headers.add("Accept", "text/html");
+
+        String expected = "{\"X-Hub-Signature\":\"sha256=0123456789abcdef\",\"Authorization\":\"Basic dXNlc...\",\"Password\":\"*** [hidden]\",\"Accept\":\"text/plain, text/html\"}";
+        assertThat(RequestLogger.toSubject(headers)).isEqualTo(expected);
+        assertThat(RequestLogger.toSubject(Arguments.create(List.of("headers", "id"), headers, 12))).isEqualTo("{\"headers\":" + expected + ",\"id\":\"12\"}");
+    }
+
+
+    @Test
+    void inputStream_shouldBeLoggedWithItsSizeAndRemainReadable() throws Exception
+    {
+        InputStream content = new StreamWithGetter("alma".getBytes());
+
+        String subject = RequestLogger.toSubject(Arguments.create(List.of("content"), content));
+
+        assertThat(subject).isEqualTo("{\"content\":\"" + StreamWithGetter.class.getName() + " of size 4\"}");
+        assertThat(content.readAllBytes()).isEqualTo("alma".getBytes());
+    }
+
+
+    /**
+     * The request stream of Tomcat has getters as well.
+     */
+    public static class StreamWithGetter extends ByteArrayInputStream
+    {
+        public StreamWithGetter(byte[] content)
+        {
+            super(content);
+        }
+
+
+        public boolean isFinished()
+        {
+            throw new IllegalStateException("The getters of a stream must not be called");
+        }
     }
 }

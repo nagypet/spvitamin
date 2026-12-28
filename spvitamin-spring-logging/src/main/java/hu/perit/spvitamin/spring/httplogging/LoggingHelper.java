@@ -21,11 +21,15 @@ import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.http.HttpHeaders;
 
 import java.util.Arrays;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 @Slf4j
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
@@ -60,6 +64,18 @@ public class LoggingHelper
         {
             return "HTTP headers: HTTP request is empty!";
         }
+    }
+
+
+    /**
+     * Multiple values of a header are masked one by one, and joined with a comma.
+     */
+    public static Map<String, String> getMaskedHeaders(HttpHeaders headers)
+    {
+        Map<String, String> maskedHeaders = new LinkedHashMap<>();
+        headers.forEach((name, values) -> maskedHeaders.put(name,
+                values.stream().map(value -> getMaskedHeaderValue(name, value)).collect(Collectors.joining(", "))));
+        return maskedHeaders;
     }
 
 

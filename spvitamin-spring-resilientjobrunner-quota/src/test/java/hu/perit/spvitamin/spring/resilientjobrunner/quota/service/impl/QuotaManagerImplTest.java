@@ -22,25 +22,39 @@ import hu.perit.spvitamin.spring.resilientjobrunner.quota.model.QuotaConfig;
 import hu.perit.spvitamin.spring.resilientjobrunner.quota.model.QuotaResult;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 
 import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalTime;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class QuotaManagerImplTest
 {
+    private static final ZoneId BUDAPEST = ZoneId.of("Europe/Budapest");
+
     @Mock
     private QuotaCounterRepo repo;
+    @Mock
+    private PlatformTransactionManager transactionManager;
 
     @InjectMocks
     private QuotaManagerImpl quotaManager;
@@ -91,6 +105,67 @@ class QuotaManagerImplTest
         OffsetDateTime second = QuotaManagerImpl.calculateWindowStart(3600L);
 
         assertThat(first).isEqualTo(second);
+    }
+
+
+    // -------------------------------------------------------------------------
+    // calculateDayStart, calculateNextDayStart
+    // -------------------------------------------------------------------------
+
+
+    @ParameterizedTest
+    @CsvSource({
+            // now, start of the local day, end of the local day
+            "2026-12-24T22:59:59Z, 2026-12-23T23:00:00Z, 2026-12-24T23:00:00Z", // last second of the winter day
+            "2026-12-24T23:00:00Z, 2026-12-24T23:00:00Z, 2026-12-25T23:00:00Z", // local midnight
+            "2026-07-01T10:00:00Z, 2026-06-30T22:00:00Z, 2026-07-01T22:00:00Z", // summer time
+            "2026-03-29T10:00:00Z, 2026-03-28T23:00:00Z, 2026-03-29T22:00:00Z", // 23 hours long day
+            "2026-10-25T22:30:00Z, 2026-10-24T22:00:00Z, 2026-10-25T23:00:00Z"  // 25 hours long day
+    })
+    void dailyWindow_shouldLastFromLocalMidnightToLocalMidnight(Instant now, Instant expectedStart, Instant expectedEnd)
+    {
+        OffsetDateTime start = QuotaManagerImpl.calculateDayStart(BUDAPEST, now);
+
+        assertThat(start.toInstant()).isEqualTo(expectedStart);
+        assertThat(QuotaManagerImpl.calculateNextDayStart(BUDAPEST, start.toInstant()).toInstant()).isEqualTo(expectedEnd);
+    }
+
+
+    @Test
+    void tryConsume_dailyWindow_atLimit_setsRetryAfterToNextLocalMidnight()
+    {
+        givenCounter(86400L, entityWithCount(500));
+        QuotaConfig config = QuotaConfig.builder().dailyWindow(BUDAPEST, 500).build();
+
+        QuotaResult result = quotaManager.tryConsume("key", config);
+
+        assertThat(result.isAllowed()).isFalse();
+        assertThat(result.getRetryAfter().atZoneSameInstant(BUDAPEST).toLocalTime()).isEqualTo(LocalTime.MIDNIGHT);
+        assertThat(result.getRetryAfter()).isAfter(OffsetDateTime.now());
+    }
+
+
+    // -------------------------------------------------------------------------
+    // tryConsume — missing counter
+    // -------------------------------------------------------------------------
+
+
+    @Test
+    void tryConsume_counterCreatedConcurrently_rollsBackOnlyTheNewTransaction()
+    {
+        QuotaCounterEntity entity = entityWithCount(0);
+        when(repo.findByQuotaKeyAndWindowStartAndWindowDurationSeconds(any(), any(), eq(60L))).thenReturn(Optional.empty(), Optional.of(entity));
+        when(repo.saveAndFlush(any())).thenThrow(new DataIntegrityViolationException("duplicate"));
+        QuotaConfig config = QuotaConfig.builder().window(Duration.ofMinutes(1), 5).build();
+
+        QuotaResult result = quotaManager.tryConsume("key", config);
+
+        assertThat(result.isAllowed()).isTrue();
+        assertThat(entity.getCount()).isEqualTo(1);
+        ArgumentCaptor<TransactionDefinition> transaction = ArgumentCaptor.forClass(TransactionDefinition.class);
+        verify(transactionManager).getTransaction(transaction.capture());
+        assertThat(transaction.getValue().getPropagationBehavior()).isEqualTo(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        verify(transactionManager).rollback(any());
     }
 
 

@@ -26,6 +26,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.ToString;
 import lombok.extern.slf4j.Slf4j;
 
+import java.io.InputStream;
 import java.lang.reflect.InvocationTargetException;
 import java.util.Collection;
 import java.util.List;
@@ -93,8 +94,8 @@ public abstract class Thing
             return objectToValue(name, object);
         }
 
-        // Special handling for byte arrays - treat them as terminal types
-        if (object instanceof byte[])
+        // Special handling for binary content - treat it as a terminal type. The getters of a stream must not be called.
+        if (object instanceof byte[] || object instanceof InputStream)
         {
             return objectToValue(name, object);
         }

@@ -29,6 +29,12 @@ public interface ResilientJobEntityService
 {
     ResilientJobEntity createNew(ResilientJobProperties jobProperties, ResilientJobParameter parameter);
 
+    /**
+     * Creates a job that will not be processed before {@code firstRunAt}. If the same job is already ongoing, the
+     * existing one is returned with its schedule unchanged.
+     */
+    ResilientJobEntity createNew(ResilientJobProperties jobProperties, ResilientJobParameter parameter, OffsetDateTime firstRunAt);
+
     int resetStuckInProgressEntities(ProcessorType processorType, Duration timeout);
 
     List<ResilientJobEntity> getNextBatchAndSetInProgressState(ProcessorType processorType, Long lastId);
@@ -38,6 +44,11 @@ public interface ResilientJobEntityService
     void deleteById(Long id);
 
     void saveError(Long id, ResilientJobStatus resilientJobStatus, OffsetDateTime nextRetryTimestamp, Exception e);
+
+    /**
+     * Reschedules the job without counting it as a failed attempt.
+     */
+    void postpone(Long id, OffsetDateTime postponedUntil);
 
     void persistSagaContext(Long id, String contextJson, int contextVersion, String lastStep);
 }

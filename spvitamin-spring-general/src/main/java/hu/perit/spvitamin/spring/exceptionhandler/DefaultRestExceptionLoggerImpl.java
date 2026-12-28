@@ -21,6 +21,7 @@ import hu.perit.spvitamin.core.exception.LogLevel;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.Strings;
+import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 
 import java.util.List;
 
@@ -46,7 +47,7 @@ public class DefaultRestExceptionLoggerImpl implements RestExceptionLogger
     @Override
     public void log(String path, Throwable ex, LogLevel level)
     {
-        if (shouldIgnore(path))
+        if (shouldIgnore(path) || isClientDisconnected(ex))
         {
             return;
         }
@@ -70,6 +71,16 @@ public class DefaultRestExceptionLoggerImpl implements RestExceptionLogger
             return String.format(FORMAT_WITH_ERRORS, path, StackTracer.toString(ex), errors);
         }
         return String.format(FORMAT, path, StackTracer.toString(ex));
+    }
+
+
+    /**
+     * The client has already closed the connection, e.g. the user has left a page with an open SSE channel. The server notices
+     * it only when it next writes into the channel. There is nothing to do, and nobody is waiting for the response.
+     */
+    private static boolean isClientDisconnected(Throwable ex)
+    {
+        return ex instanceof AsyncRequestNotUsableException;
     }
 
 

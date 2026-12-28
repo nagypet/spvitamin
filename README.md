@@ -182,6 +182,19 @@ dependencyManagement {
   - Feign: default `Content-Type: application/json` for POST/PUT/PATCH, eager init of message converters
     (race condition fixed)
   - ThreadContextKey: NPE-safe thread lookup
+- 2026-12-24:
+  - `VersionedResilientJobParameter` renamed to `VersionedPayload` and moved to `spvitamin-json-time`
+    (`hu.perit.spvitamin.json`). The stored JSON is unchanged, the legacy class can be any class
+  - spvitamin-spring-data: new `VersionedPayloadConverter`
+  - spvitamin-spring-resilientjobrunner, -quota: a module can have its own job and quota table in its own database.
+    `QuotaManagerImpl` gets the transaction manager in its constructor
+  - spvitamin-spring-resilientjobrunner: fixed retry schedule (`retry-delays`), `JobPostponedException` to reschedule a job
+    without counting a failed attempt, `createNew` with the time of the first run
+  - spvitamin-spring-resilientjobrunner-quota: `dailyWindow` for daily limits in a given time zone
+  - spvitamin-spring-resilientjobrunner-quota: default cron expression of the cleanup fixed (6 fields required)
+- 2026-12-26:
+  - LoggedRestMethod logs the received HTTP headers with masked credentials, and an InputStream as a single value
+  - XssFilter: endpoints verifying the signature of the raw body can be excluded with an `XssFilterExclusion` bean
 
 ### 4.0.3-1-RELEASE not yet released
 - 2026-02-28: Java21, SpringBoot 4.0.3

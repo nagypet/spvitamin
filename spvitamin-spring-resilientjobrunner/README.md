@@ -95,6 +95,7 @@ Status lifecycle (`ResilientJobStatus`, stored as an integer):
 - `AbstractProcessor` — base class of your processors.
 - `ResilientJobParameter`, `SimpleResilientJobParameter` — job parameter base classes (JSON + versioning).
 - `ResilientJobContext` — gives access to the current job's `operationId`.
+- `JobPostponedException` — thrown by a processor to reschedule the job without counting a failed attempt.
 - `RetryTimeOverride` — interface for exceptions that dictate the exact retry time.
 - `saga.AbstractSagaProcessor`, `saga.SagaDefinition`, `saga.SagaExecutor`, `saga.SagaDefinitionRegistry` — durable
   multi-step jobs (together with
@@ -185,6 +186,7 @@ resilient-jobs:
 | `processing-timeout`      | `5m`      | A job in `IN_PROGRESS` longer than this is considered stuck and reset to `CREATED`.                   |
 | `initial-retry-delay`     | `5s`      | First back-off delay.                                                                                 |
 | `max-retry-delay`         | `5m`      | Upper limit of the back-off delay.                                                                    |
+| `retry-delays`            | empty     | Fixed retry schedule, e.g. `1m, 5m, 15m, 60m`. Replaces the back-off and `retry-timeout`.             |
 | `context-decorator-tag`   | `batchId` | Log4j `ThreadContext` key under which the job type name is put during processing.                    |
 | `retryable-exceptions`    | empty     | Exception specifications treated as retryable.                                                        |
 | `item-related-exceptions` | empty     | Exception specifications treated as item-related (the batch continues).                               |
@@ -418,6 +420,46 @@ Column overview:
 
 ---
 
+### Several job tables
+
+A module with its own database can have its own job table beside the one of the application. The application needs no
+change, its default beans remain the only candidates for injection. The module needs:
+
+1) an entity manager factory and a transaction manager for its database, both defined with
+   `@Bean(defaultCandidate = false)`,
+2) a sub-interface of `ResilientJobRepo`, registered with `@EnableJpaRepositories` for that entity manager factory,
+3) a subclass of `ResilientJobEntityServiceImpl` using this repository. The class-level `@Qualifier` selects the
+   transaction manager for the inherited `@Transactional` methods, `@Fallback` keeps the default service unambiguous:
+
+```java
+@Service
+@Fallback
+@Qualifier("myModuleTransactionManager")
+public class MyModuleJobEntityService extends ResilientJobEntityServiceImpl
+{
+    public MyModuleJobEntityService(MyModuleJobRepo repo)
+    {
+        super(repo);
+    }
+}
+```
+
+4) a runner polling this table:
+
+```java
+@Bean
+BJobProcessor myModuleJobProcessor(MyModuleProperties properties, MyModuleJobEntityService jobEntityService)
+{
+    ResilientJobCollectionProperties jobProperties = new ResilientJobCollectionProperties();
+    jobProperties.setResilientJobs(properties.getResilientJobs());
+    return new BJobProcessor(jobProperties, jobEntityService);
+}
+```
+
+Sagas are only supported in the default job table.
+
+---
+
 ## Job parameters
 
 The job input is stored as JSON in `parameters`, together with its schema version in `parameter_version`. Parameter
@@ -475,8 +517,9 @@ resilientJobEntityService.createNew(properties, SimpleResilientJobParameter.of(c
 SimpleResilientJobParameter<Long> parameter = SimpleResilientJobParameter.fromJson(entity.getParameters(), Long.class);
 ```
 
-`VersionedResilientJobParameter` is a related helper that embeds the version (`schema_version`) in the JSON itself. It
-is useful for versioned JSON payloads in general, but it cannot be passed to `createNew()`.
+For versioned JSON outside the job table (e.g. the JSON column of an entity) use `VersionedPayload` of
+`spvitamin-json-time`, which embeds the version (`schema_version`) in the JSON itself. It cannot be passed to
+`createNew()`: the job table has its own `parameter_version` column.
 
 ---
 
@@ -510,6 +553,9 @@ public class ResilientJobRunnerServiceImpl implements ResilientJobRunnerService
 - **de-duplicates**: if a job of the same type with the same parameter hash is still `CREATED` or `IN_PROGRESS`, no new
   row is inserted and the existing entity is returned. The check is not atomic; two concurrent calls with identical
   parameters can still create two jobs.
+
+`createNew(properties, parameter, firstRunAt)` creates a delayed job, which is not processed before `firstRunAt`. If the
+same job is already ongoing, the existing one is returned with its schedule unchanged.
 
 `createNew()` is `@Transactional`: when called inside your business transaction, the job is only visible after that
 transaction commits, and it is rolled back together with it.
@@ -590,6 +636,35 @@ When `processJob` throws, `BJob` decides as follows:
   If the exception is **retryable and not item-related** (typically an infrastructure outage), the job is saved for
   retry **and the whole batch is interrupted**, so the runner doesn't run through all remaining jobs against a broken
   dependency. The remaining jobs are reset to `CREATED` and picked up by the next poll.
+
+### Fixed retry schedule
+
+With `retry-delays` the waiting times are given explicitly instead of the exponential back-off:
+
+```yaml
+retry-delays: 1m, 5m, 15m, 60m
+```
+
+The nth retry waits for the nth delay. After the last one fails, the job goes to `ERROR` and `onError` is called.
+`initial-retry-delay`, `max-retry-delay` and `retry-timeout` are ignored in this case. Resets of stuck jobs increment
+`retryCount` as well, so they also use up a delay.
+
+### Postponing a job
+
+If the job cannot run right now, but nothing went wrong, throw `JobPostponedException`:
+
+```java
+throw new JobPostponedException("Daily limit reached", nextMidnight);
+```
+
+The job goes back to `CREATED` with `nextRetryTimestamp` set. `retryCount` and `error_text` remain unchanged,
+`retry-timeout` is not checked, no stack trace is logged, and the batch continues. The number of postponements is not
+limited.
+
+If the job has already failed before, `retry-timeout` is still measured from its first attempt, so the waiting time counts
+at the next failure. Use `retry-delays` if this is not desired.
+
+### Explicit retry time
 
 `RetryTimeOverride` lets an exception schedule the retry precisely, e.g. at the end of a rate-limit window:
 

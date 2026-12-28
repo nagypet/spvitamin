@@ -45,7 +45,7 @@ public class QuotaCleanupService
      * {@code now - retention}.
      */
     @Transactional
-    @Scheduled(cron = "${spvitamin.quota.cleanup.cron:17 3 * * *}")
+    @Scheduled(cron = "${spvitamin.quota.cleanup.cron:0 17 3 * * *}")
     public void cleanup()
     {
         OffsetDateTime cutoff = OffsetDateTime.now().minus(properties.getRetention());

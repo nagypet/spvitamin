@@ -54,6 +54,14 @@ public class ResilientJobEntityServiceImpl implements ResilientJobEntityService
     @Transactional
     public ResilientJobEntity createNew(ResilientJobProperties jobProperties, ResilientJobParameter parameter)
     {
+        return createNew(jobProperties, parameter, null);
+    }
+
+
+    @Override
+    @Transactional
+    public ResilientJobEntity createNew(ResilientJobProperties jobProperties, ResilientJobParameter parameter, OffsetDateTime firstRunAt)
+    {
         // Checking if there is already an ongoing job with the same parameters
         // NOTE: This check-then-insert is not atomic. A race condition can create duplicate jobs if two threads
         // call createNew concurrently with the same parameters and no active job exists yet.
@@ -76,6 +84,7 @@ public class ResilientJobEntityServiceImpl implements ResilientJobEntityService
         resilientJobEntity.setParameters(parameterJson);
         resilientJobEntity.setParameterHash(parameterHash);
         resilientJobEntity.setRetryCount(0L);
+        resilientJobEntity.setNextRetryTimestamp(firstRunAt);
         resilientJobEntity.setOperationId(UUID.randomUUID());
 
         return this.repo.save(resilientJobEntity);
@@ -153,6 +162,14 @@ public class ResilientJobEntityServiceImpl implements ResilientJobEntityService
     public void saveError(Long id, ResilientJobStatus resilientJobStatus, OffsetDateTime nextRetryTimestamp, Exception e)
     {
         this.repo.updateStatusAndError(id, resilientJobStatus, nextRetryTimestamp, StackTracer.toString(e));
+    }
+
+
+    @Override
+    @Transactional
+    public void postpone(Long id, OffsetDateTime postponedUntil)
+    {
+        this.repo.updateStatusAndNextRetryTimestamp(id, ResilientJobStatus.CREATED, postponedUntil);
     }
 
 

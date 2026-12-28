@@ -95,6 +95,8 @@ public class ResilientJobEntity
     @Column(name = COL_PARAMETER_VERSION, nullable = false)
     private Integer parameterVersion;
 
+    // Not logged, because it may contain personal data
+    @ToString.Exclude
     @NotNull
     @Column(name = COL_PARAMETERS, nullable = false, columnDefinition = "TEXT")
     private String parameters;
@@ -124,6 +126,7 @@ public class ResilientJobEntity
     private String parameterHash;
 
     // A lépésenként felhalmozódó, MUTÁBILIS állapot (JSON). A parameters immutábilis marad.
+    @ToString.Exclude
     @Column(name = COL_SAGA_CONTEXT, columnDefinition = "TEXT")
     private String sagaContext;
 

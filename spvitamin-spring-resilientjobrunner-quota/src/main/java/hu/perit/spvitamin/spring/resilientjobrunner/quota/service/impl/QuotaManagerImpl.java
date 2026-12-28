@@ -16,32 +16,41 @@
 
 package hu.perit.spvitamin.spring.resilientjobrunner.quota.service.impl;
 
-import hu.perit.spvitamin.spring.config.SpringContext;
 import hu.perit.spvitamin.spring.resilientjobrunner.quota.db.entity.QuotaCounterEntity;
 import hu.perit.spvitamin.spring.resilientjobrunner.quota.db.repo.QuotaCounterRepo;
 import hu.perit.spvitamin.spring.resilientjobrunner.quota.model.QuotaConfig;
 import hu.perit.spvitamin.spring.resilientjobrunner.quota.model.QuotaResult;
 import hu.perit.spvitamin.spring.resilientjobrunner.quota.model.QuotaWindow;
 import hu.perit.spvitamin.spring.resilientjobrunner.quota.service.api.QuotaManager;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 
 @Service
-@RequiredArgsConstructor
 @Slf4j
 public class QuotaManagerImpl implements QuotaManager
 {
     private final QuotaCounterRepo repo;
+    private final TransactionTemplate newTransaction;
+
+
+    public QuotaManagerImpl(QuotaCounterRepo repo, PlatformTransactionManager transactionManager)
+    {
+        this.repo = repo;
+        this.newTransaction = new TransactionTemplate(transactionManager);
+        this.newTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+    }
 
 
     @Override
@@ -53,14 +62,14 @@ public class QuotaManagerImpl implements QuotaManager
 
         for (QuotaWindow window : config.getWindows())
         {
-            OffsetDateTime windowStart = calculateWindowStart(window.getDuration().getSeconds());
+            OffsetDateTime windowStart = calculateWindowStart(window);
             long durationSeconds = window.getDuration().getSeconds();
 
             QuotaCounterEntity counter = getOrCreate(quotaKey, windowStart, durationSeconds);
 
             if (counter.getCount() >= window.getLimit())
             {
-                OffsetDateTime resetTime = windowStart.plusSeconds(durationSeconds);
+                OffsetDateTime resetTime = calculateWindowEnd(window, windowStart);
                 if (maxRetryAfter == null || resetTime.isAfter(maxRetryAfter))
                 {
                     maxRetryAfter = resetTime;
@@ -102,11 +111,9 @@ public class QuotaManagerImpl implements QuotaManager
         // Slow path: row does not exist yet — create it in an inner transaction.
         // Using REQUIRES_NEW so that a DataIntegrityViolationException (concurrent insert)
         // only rolls back this inner transaction, leaving the outer one intact.
-        // SpringContext.getBean() is used to obtain the Spring proxy (necessary for
-        // @Transactional(REQUIRES_NEW) to take effect), without introducing a circular dependency.
         try
         {
-            SpringContext.getBean(QuotaManagerImpl.class).createCounter(quotaKey, windowStart, durationSeconds);
+            this.newTransaction.executeWithoutResult(status -> createCounter(quotaKey, windowStart, durationSeconds));
         }
         catch (DataIntegrityViolationException e)
         {
@@ -121,12 +128,7 @@ public class QuotaManagerImpl implements QuotaManager
     }
 
 
-    /**
-     * Inserts a new zero-count row in its own transaction so that a unique-constraint violation
-     * only rolls back this sub-transaction.
-     */
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void createCounter(String quotaKey, OffsetDateTime windowStart, long durationSeconds)
+    private void createCounter(String quotaKey, OffsetDateTime windowStart, long durationSeconds)
     {
         QuotaCounterEntity entity = new QuotaCounterEntity();
         entity.setQuotaKey(quotaKey);
@@ -134,6 +136,41 @@ public class QuotaManagerImpl implements QuotaManager
         entity.setWindowDurationSeconds(durationSeconds);
         entity.setCount(0);
         repo.saveAndFlush(entity);
+    }
+
+
+    private static OffsetDateTime calculateWindowStart(QuotaWindow window)
+    {
+        return window.isCalendarDay()
+                ? calculateDayStart(window.getZoneId(), Instant.now())
+                : calculateWindowStart(window.getDuration().getSeconds());
+    }
+
+
+    private static OffsetDateTime calculateWindowEnd(QuotaWindow window, OffsetDateTime windowStart)
+    {
+        return window.isCalendarDay()
+                ? calculateNextDayStart(window.getZoneId(), windowStart.toInstant())
+                : windowStart.plus(window.getDuration());
+    }
+
+
+    static OffsetDateTime calculateDayStart(ZoneId zoneId, Instant instant)
+    {
+        return toUtc(instant.atZone(zoneId).toLocalDate().atStartOfDay(zoneId).toInstant());
+    }
+
+
+    // A calendar day may last 23 or 25 hours because of daylight saving changes
+    static OffsetDateTime calculateNextDayStart(ZoneId zoneId, Instant instant)
+    {
+        return toUtc(instant.atZone(zoneId).toLocalDate().plusDays(1).atStartOfDay(zoneId).toInstant());
+    }
+
+
+    private static OffsetDateTime toUtc(Instant instant)
+    {
+        return OffsetDateTime.ofInstant(instant, ZoneOffset.UTC);
     }
 
 
@@ -150,6 +187,6 @@ public class QuotaManagerImpl implements QuotaManager
     {
         long epochSecond = Instant.now().getEpochSecond();
         long windowStartEpoch = (epochSecond / windowDurationSeconds) * windowDurationSeconds;
-        return OffsetDateTime.ofInstant(Instant.ofEpochSecond(windowStartEpoch), ZoneOffset.UTC);
+        return toUtc(Instant.ofEpochSecond(windowStartEpoch));
     }
 }

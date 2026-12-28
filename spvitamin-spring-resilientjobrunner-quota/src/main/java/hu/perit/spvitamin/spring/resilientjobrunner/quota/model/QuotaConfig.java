@@ -17,9 +17,11 @@
 package hu.perit.spvitamin.spring.resilientjobrunner.quota.model;
 
 import java.time.Duration;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * Holds one or more {@link QuotaWindow} definitions for a quota-aware processor.
@@ -66,11 +68,25 @@ public class QuotaConfig
             {
                 throw new IllegalArgumentException("Window duration must be positive");
             }
-            if (limit <= 0)
+            return addWindow(new QuotaWindow(duration, limit));
+        }
+
+        /**
+         * A calendar day from midnight to midnight in the given time zone, also on the days of daylight saving changes.
+         */
+        public Builder dailyWindow(ZoneId zoneId, int limit)
+        {
+            Objects.requireNonNull(zoneId, "zoneId must not be null");
+            return addWindow(new QuotaWindow(Duration.ofDays(1), limit, zoneId));
+        }
+
+        private Builder addWindow(QuotaWindow window)
+        {
+            if (window.getLimit() <= 0)
             {
                 throw new IllegalArgumentException("Window limit must be positive");
             }
-            this.windows.add(new QuotaWindow(duration, limit));
+            this.windows.add(window);
             return this;
         }
 

@@ -38,9 +38,21 @@ public class ResilientJobProperties
     private Duration processingTimeout = Duration.ofMinutes(5);
     private Duration initialRetryDelay = Duration.ofSeconds(5);
     private Duration maxRetryDelay = Duration.ofMinutes(5);
+    /**
+     * Optional fixed retry schedule, e.g. 1m, 5m, 15m, 60m. If set, it replaces the exponential back-off and the
+     * retryTimeout: the nth retry waits for the nth delay, and there are no more retries than delays.
+     */
+    @Setter(AccessLevel.NONE)
+    private List<Duration> retryDelays = new ArrayList<>();
     private String contextDecoratorTag = "batchId";
     @Setter(AccessLevel.NONE)
     private List<String> retryableExceptions = new ArrayList<>();
     @Setter(AccessLevel.NONE)
     private List<String> itemRelatedExceptions = new ArrayList<>();
+
+
+    public boolean hasFixedRetryDelays()
+    {
+        return !this.retryDelays.isEmpty();
+    }
 }

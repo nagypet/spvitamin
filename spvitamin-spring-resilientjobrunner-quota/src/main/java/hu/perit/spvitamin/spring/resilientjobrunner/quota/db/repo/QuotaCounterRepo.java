@@ -18,6 +18,7 @@ package hu.perit.spvitamin.spring.resilientjobrunner.quota.db.repo;
 
 import hu.perit.spvitamin.spring.resilientjobrunner.quota.db.entity.QuotaCounterEntity;
 import jakarta.persistence.LockModeType;
+import org.springframework.context.annotation.Primary;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
@@ -27,6 +28,10 @@ import org.springframework.data.repository.query.Param;
 import java.time.OffsetDateTime;
 import java.util.Optional;
 
+/**
+ * A further counter table needs its own sub-interface. This one is the primary, so its injection remains unambiguous.
+ */
+@Primary
 public interface QuotaCounterRepo extends JpaRepository<QuotaCounterEntity, Long>
 {
     /**

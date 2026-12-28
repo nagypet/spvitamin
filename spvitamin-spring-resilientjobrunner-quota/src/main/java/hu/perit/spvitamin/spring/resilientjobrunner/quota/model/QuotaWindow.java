@@ -20,9 +20,13 @@ import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 
 import java.time.Duration;
+import java.time.ZoneId;
 
 /**
  * A single quota window: at most {@code limit} operations per {@code duration}.
+ *
+ * <p>Without a {@code zoneId} the window is aligned to UTC epoch multiples. With a {@code zoneId} the window is a
+ * calendar day in that zone.
  */
 @Getter
 @RequiredArgsConstructor
@@ -30,4 +34,17 @@ public class QuotaWindow
 {
     private final Duration duration;
     private final int limit;
+    private final ZoneId zoneId;
+
+
+    public QuotaWindow(Duration duration, int limit)
+    {
+        this(duration, limit, null);
+    }
+
+
+    public boolean isCalendarDay()
+    {
+        return this.zoneId != null;
+    }
 }

@@ -29,7 +29,7 @@ import java.time.Duration;
  *   quota:
  *     cleanup:
  *       enabled: true
- *       cron: "0 3 * * *"   # daily at 03:00
+ *       cron: "0 0 3 * * *" # daily at 03:00
  *       retention: PT48H    # keep counters for 48 hours after window start
  * }</pre>
  */
@@ -41,10 +41,10 @@ public class QuotaCleanupProperties
     private boolean enabled = false;
 
     /**
-     * Cron expression (5-field, local timezone) for the cleanup schedule.
+     * Cron expression (6-field Spring format, local timezone) for the cleanup schedule.
      * Default: daily at 03:17 (off-round to avoid fleet thundering-herd).
      */
-    private String cron = "17 3 * * *";
+    private String cron = "0 17 3 * * *";
 
     /**
      * How long to retain expired counter rows after their window start.

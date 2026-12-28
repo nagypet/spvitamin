@@ -42,10 +42,15 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
+/**
+ * Polls and processes the jobs of one job table. The default instance belongs to the {@code ResilientJobEntityService} of
+ * the application. A further job table (e.g. in another database) needs its own instance, defined as a bean with the
+ * properties and the entity service of that table.
+ */
 @Component
 @RequiredArgsConstructor
 @Slf4j
-class BJobProcessor
+public class BJobProcessor
 {
     private final ResilientJobCollectionProperties resilientJobCollectionProperties;
     private final ResilientJobEntityService resilientJobEntityService;
@@ -66,7 +71,7 @@ class BJobProcessor
             ProcessorType processorType = ProcessorType.of(name, properties.getId());
             this.executorMap.put(
                     processorType,
-                    new BatchExecutor(properties.getThreadPoolSize(), createProcessor(processorType, properties))
+                    new BatchExecutor(properties.getThreadPoolSize(), createProcessor(processorType, properties), this.resilientJobEntityService)
             );
 
             long pollingMillis = properties.getPollingInterval().toMillis();

@@ -19,8 +19,8 @@ package hu.perit.spvitamin.spring.resilientjobrunner.privates;
 import hu.perit.spvitamin.core.StackTracer;
 import hu.perit.spvitamin.core.timeformatter.TimeFormatter;
 import hu.perit.spvitamin.spring.batchprocessing.ContextAwareBatchJob;
-import hu.perit.spvitamin.spring.config.SpringContext;
 import hu.perit.spvitamin.spring.resilientjobrunner.AbstractProcessor;
+import hu.perit.spvitamin.spring.resilientjobrunner.JobPostponedException;
 import hu.perit.spvitamin.spring.resilientjobrunner.ResilientJobContext;
 import hu.perit.spvitamin.spring.resilientjobrunner.ResilientJobStatus;
 import hu.perit.spvitamin.spring.resilientjobrunner.RetryTimeOverride;
@@ -32,6 +32,7 @@ import lombok.extern.slf4j.Slf4j;
 
 import java.time.Duration;
 import java.time.OffsetDateTime;
+import java.util.List;
 
 @RequiredArgsConstructor
 @Slf4j
@@ -39,8 +40,7 @@ class BJob extends ContextAwareBatchJob
 {
     private final ResilientJobEntity entity;
     private final AbstractProcessor processor;
-
-    private final ResilientJobEntityService resilientJobEntityService = SpringContext.getBean(ResilientJobEntityService.class);
+    private final ResilientJobEntityService resilientJobEntityService;
 
 
     @Override
@@ -53,6 +53,11 @@ class BJob extends ContextAwareBatchJob
             {
                 processEntity();
             }
+            catch (JobPostponedException e)
+            {
+                log.info("Job id: {} postponed until {}: {}", entity.getId(), e.getPostponedUntil(), e.getMessage());
+                this.resilientJobEntityService.postpone(entity.getId(), e.getPostponedUntil());
+            }
             catch (Exception e)
             {
                 log.error(StackTracer.toString(e));
@@ -64,18 +69,18 @@ class BJob extends ContextAwareBatchJob
                 {
                     // retryable or unknown error => we will retry the job
                     // If the exception carries an explicit retry time (RetryTimeOverride), use that
-                    // instead of the default exponential backoff (e.g. quota-exhaustion exceptions).
+                    // instead of the configured delays (e.g. quota-exhaustion exceptions).
                     OffsetDateTime nextRetryTimestamp = (e instanceof RetryTimeOverride override)
                             ? override.getRetryAfter()
-                            : calculateNextRetryTimestamp(entity.getRetryCount());
+                            : calculateNextRetryTimestamp(getRetryCount());
                     boolean canRetryAgain = shouldRetryAgain(nextRetryTimestamp);
 
                     if (canRetryAgain)
                     {
-                        log.info("Job id: {} retried {} times. Remaining time for retries: {}. Next retry in {}.",
+                        log.info("Job id: {} retried {} times. Remaining: {}. Next retry in {}.",
                                 entity.getId(),
                                 entity.getRetryCount(),
-                                calculateRemainingTime(entity.getProcessingFirstStartedTimestamp()),
+                                describeRemainingRetries(),
                                 formatDurationUntil(nextRetryTimestamp)
                         );
                         this.resilientJobEntityService.saveError(
@@ -93,7 +98,7 @@ class BJob extends ContextAwareBatchJob
                     }
                     else
                     {
-                        log.info("Job id: {} retried {} times. Retry timeout reached.",
+                        log.info("Job id: {} retried {} times. No more retries.",
                                 entity.getId(),
                                 entity.getRetryCount()
                         );
@@ -125,6 +130,22 @@ class BJob extends ContextAwareBatchJob
     {
         long millis = Math.max(Duration.between(OffsetDateTime.now(), futureTimestamp).toMillis(), 0L);
         return TimeFormatter.getHumanReadableDuration(millis);
+    }
+
+
+    private String describeRemainingRetries()
+    {
+        if (this.processor.getProperties().hasFixedRetryDelays())
+        {
+            return (this.processor.getProperties().getRetryDelays().size() - getRetryCount()) + " retries";
+        }
+        return calculateRemainingTime(this.entity.getProcessingFirstStartedTimestamp());
+    }
+
+
+    private long getRetryCount()
+    {
+        return this.entity.getRetryCount() != null ? this.entity.getRetryCount() : 0;
     }
 
 
@@ -186,6 +207,11 @@ class BJob extends ContextAwareBatchJob
 
     private boolean shouldRetryAgain(OffsetDateTime nextRetryTimestamp)
     {
+        if (this.processor.getProperties().hasFixedRetryDelays())
+        {
+            return getRetryCount() < this.processor.getProperties().getRetryDelays().size();
+        }
+
         OffsetDateTime processingFirstStartedTimestamp = this.entity.getProcessingFirstStartedTimestamp();
         if (processingFirstStartedTimestamp == null)
         {
@@ -201,12 +227,18 @@ class BJob extends ContextAwareBatchJob
     /**
      * Exponential backoff: 5s, 10s, 20s, 40s, 80s, ... capped at 5 minutes
      */
-    OffsetDateTime calculateNextRetryTimestamp(Long retryCount)
+    private OffsetDateTime calculateNextRetryTimestamp(long retryCount)
     {
+        if (this.processor.getProperties().hasFixedRetryDelays())
+        {
+            List<Duration> retryDelays = this.processor.getProperties().getRetryDelays();
+            int index = (int) Math.min(retryCount, retryDelays.size() - 1L);
+            return OffsetDateTime.now().plus(retryDelays.get(index));
+        }
+
         Duration initialRetryDelay = this.processor.getProperties().getInitialRetryDelay();
         Duration maxRetryDelay = this.processor.getProperties().getMaxRetryDelay();
-        long count = retryCount != null ? retryCount : 0;
-        long delaySeconds = Math.min((long) (initialRetryDelay.toSeconds() * Math.pow(2, count)), maxRetryDelay.toSeconds());
+        long delaySeconds = Math.min((long) (initialRetryDelay.toSeconds() * Math.pow(2, retryCount)), maxRetryDelay.toSeconds());
         return OffsetDateTime.now().plusSeconds(delaySeconds);
     }
 

@@ -138,6 +138,11 @@ databaseChangeLog:
             constraintName: uq_quota_counter_key_window
 ```
 
+A module with its own database can have its own counter table: extend `QuotaCounterRepo` and `QuotaManagerImpl` the same
+way as described for the job table in the README of `spvitamin-spring-resilientjobrunner` (Several job tables), and
+pass the transaction manager of that database to the constructor of `QuotaManagerImpl`. `QuotaAwareAbstractProcessor` and
+the cleanup scheduler only use the default table.
+
 ### 5. Implementing the processor
 
 Extend `QuotaAwareAbstractProcessor` instead of `AbstractProcessor`:
@@ -198,7 +203,7 @@ spvitamin:
   quota:
     cleanup:
       enabled: true
-      cron: "17 3 * * *"   # daily at 03:17
+      cron: "0 17 3 * * *" # Spring format with 6 fields, daily at 03:17
       retention: PT48H     # delete windows that started more than 48 hours ago
 ```
 
@@ -233,6 +238,18 @@ Fixed windows aligned to UTC epoch multiples:
 | 1 minute | 14:37:00                 | 14:38:00   |
 | 1 hour   | 14:00:00                 | 15:00:00   |
 | 1 day    | 00:00:00                 | 00:00:00+1 |
+
+If the daily limit has to be reset at local midnight, use `dailyWindow` instead of `window(Duration.ofDays(1), ...)`:
+
+```java
+QuotaConfig.builder()
+        .window(Duration.ofMinutes(1), 10)
+        .dailyWindow(ZoneId.of("Europe/Budapest"), 500)
+        .build();
+```
+
+The window lasts from midnight to midnight in the given zone, also on the 23 and 25 hour long days of the daylight
+saving changes.
 
 ### Multiple windows
 

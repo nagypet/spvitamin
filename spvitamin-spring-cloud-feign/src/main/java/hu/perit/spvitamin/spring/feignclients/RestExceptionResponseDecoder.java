@@ -16,15 +16,17 @@
 
 package hu.perit.spvitamin.spring.feignclients;
 
+import feign.FeignException;
+import feign.RetryableException;
 import feign.Response;
-import feign.Util;
 import feign.codec.ErrorDecoder;
 import hu.perit.spvitamin.json.JSonSerializer;
 import hu.perit.spvitamin.spring.exceptionhandler.RestExceptionResponse;
-import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
 import tools.jackson.core.JacksonException;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 
 /**
@@ -38,26 +40,38 @@ public class RestExceptionResponseDecoder implements ErrorDecoder
     @Override
     public Exception decode(String methodKey, Response response)
     {
-        HttpStatus httpStatus = HttpStatus.resolve(response.status());
-        if (httpStatus != null && httpStatus.isError())
+        HttpStatusCode httpStatus = HttpStatusCode.valueOf(response.status());
+        if (httpStatus.isError() && response.body() != null)
         {
-            if (response.body() != null)
+            byte[] responseBody;
+            try (InputStream inputStream = response.body().asInputStream())
             {
-                try
-                {
-                    String body = Util.toString(response.body().asReader(StandardCharsets.UTF_8));
-                    RestExceptionResponse exceptionResponse = JSonSerializer.fromJson(body, RestExceptionResponse.class);
-                    Exception ex = this.getException(exceptionResponse);
-                    if (ex != null)
-                    {
-                        return ex;
-                    }
-                }
-                catch (IOException | JacksonException ex)
-                {
-                    // Error response could not be converted into a RestExceptionResponse
-                }
+                responseBody = inputStream.readAllBytes();
             }
+            catch (IOException ex)
+            {
+                return this.defaultErrorDecoder.decode(methodKey, response);
+            }
+
+            Response responseWithBody = response.toBuilder().body(responseBody).build();
+            Exception reconstructedException = null;
+            try
+            {
+                String body = new String(responseBody, StandardCharsets.UTF_8);
+                RestExceptionResponse exceptionResponse = JSonSerializer.fromJson(body, RestExceptionResponse.class);
+                reconstructedException = this.getException(exceptionResponse);
+            }
+            catch (JacksonException ex)
+            {
+                // Error response could not be converted into a RestExceptionResponse
+            }
+
+            Exception feignException = this.defaultErrorDecoder.decode(methodKey, responseWithBody);
+            if (reconstructedException != null && feignException instanceof FeignException decodedFeignException)
+            {
+                this.addCause(decodedFeignException, reconstructedException);
+            }
+            return feignException;
         }
 
         return this.defaultErrorDecoder.decode(methodKey, response);
@@ -71,6 +85,21 @@ public class RestExceptionResponseDecoder implements ErrorDecoder
             return exceptionResponse.getException().toException(exceptionResponse.getTraceId());
         }
         return null;
+    }
+
+
+    private void addCause(FeignException feignException, Exception cause)
+    {
+        if (feignException instanceof RetryableException retryableException)
+        {
+            Throwable retryableCause = retryableException.getCause();
+            if (retryableCause instanceof FeignException causeFeignException)
+            {
+                causeFeignException.initCause(cause);
+                return;
+            }
+        }
+        feignException.initCause(cause);
     }
 
 }
